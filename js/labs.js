@@ -1,0 +1,997 @@
+// EchoFlow AI Labs — MusicGen Audio Lab, Mistral Lyric Lab, Whisper Transcription Lab.
+// Each Lab is a mini-studio: record/import → edit → FX rack → AI → "Move to DAW".
+import { mlm, MODELS, caps, llmRun, cachedModels, deleteModelCache } from './models.js';
+import { db } from './db.js';
+import { defaultFx, buildChain, eqResponse, truePeakLimit, AMPS, REVERBS, DIVS, dbToGain } from './fx.js';
+
+const EF = window.EF;
+const root = document.getElementById('labs');
+const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const mb = b => (b / 1048576).toFixed(0);
+const toast = m => EF.toast(m);
+
+const LABS = {
+  musicgen: { title: 'MusicGen Audio Lab', tab: 'MusicGen', kind: 'musicgen' },
+  lyrics: { title: 'Mistral Lyric Lab', tab: 'Lyrics', kind: 'llm' },
+  whisper: { title: 'Whisper Transcription Lab', tab: 'Whisper', kind: 'whisper' }
+};
+const MG_STYLES = [
+  ['Lo-Fi Drums', 'Dusty lo-fi hip-hop drums, lazy swing, soft snare, vinyl crackle'],
+  ['Analog Bass', 'Warm analog synth bassline, groovy and simple'],
+  ['Synth Pad', 'Slow evolving synth pad, wide and dreamy'],
+  ['Trap 808', 'Trap beat with rolling hi-hats and deep 808 bass'],
+  ['Rock Drums', 'Tight live rock drum groove, punchy kick and snare'],
+  ['Ambient Bed', 'Soft ambient texture, airy pads and gentle shimmer']
+];
+const I = {
+  back: '<path d="M15 6l-6 6 6 6"/>', play: '<path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/>', stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>',
+  loop: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>', spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  cut: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5L20 18M8 16.5L20 6"/>', crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', norm: '<path d="M3 12h3l3-8 6 16 3-8h3"/>', chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  move: '<path d="M5 12h14M13 6l6 6-6 6"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
+};
+const ic = n => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+/* ---------------- state ---------------- */
+const LS = 'echoflow.labs.v1';
+const L = {
+  cur: 'musicgen', labs: {},
+  prefs: { mgQ: 'auto', mgSeconds: 8, mgGuid: 3, mgTemp: 1, mgSeed: '', mgRandSeed: true, mgInject: true, mgUseRiff: false, mgPrompt: '', llm: 'auto', wh: 'whisperTiny', gainDb: 0, monitor: false, countIn: true, click: false, input: '' }
+};
+const W = { cursor: 0, pv: null, open: { eq: true }, band: 2, caps: null, busy: {}, riff: null, raf: 0, idleT: 0 };
+function lab(n) { return L.labs[n] || (L.labs[n] = { takes: [], active: null, fx: defaultFx(), bake: true, target: 'new', loop: true, layer: null, undo: [], redo: [] }); }
+const active = (n = L.cur) => lab(n).takes.find(t => t.id === lab(n).active);
+let saveT = 0;
+function persist() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const o = { cur: L.cur, prefs: L.prefs, labs: {} };
+    for (const [n, l] of Object.entries(L.labs)) {
+      const { undo, redo, chain, ...rest } = l;
+      o.labs[n] = { ...rest, takes: l.takes.map(({ buf, ...t }) => t) };
+    }
+    try { localStorage.setItem(LS, JSON.stringify(o)); } catch (e) { }
+  }, 300);
+}
+async function restore() {
+  try {
+    const o = JSON.parse(localStorage.getItem(LS));
+    if (!o) return;
+    Object.assign(L.prefs, o.prefs || {});
+    if (LABS[o.cur]) L.cur = o.cur;
+    for (const [n, l] of Object.entries(o.labs || {})) {
+      const x = lab(n), def = defaultFx();
+      Object.assign(x, l, { fx: { ...def, ...(l.fx || {}) }, undo: [], redo: [] });
+      x.takes = [];
+      for (const t of l.takes || []) { const b = await db.getAudio('take-' + t.id).catch(() => null); if (b) x.takes.push({ ...t, buf: b }); }
+      if (!x.takes.find(t => t.id === x.active)) x.active = x.takes[0] ? x.takes[0].id : null;
+    }
+  } catch (e) { }
+}
+function snap(n = L.cur) {
+  const l = lab(n);
+  l.undo.push({ takes: l.takes.map(t => ({ ...t, markers: [...(t.markers || [])] })), active: l.active });
+  if (l.undo.length > 40) l.undo.shift();
+  l.redo = [];
+}
+function swap(from, to) {
+  const l = lab(L.cur);
+  if (!from.length) return;
+  to.push({ takes: l.takes.map(t => ({ ...t, markers: [...(t.markers || [])] })), active: l.active });
+  const s = from.pop();
+  const before = new Map(l.takes.map(t => [t.id, t.buf]));
+  l.takes = s.takes; l.active = s.active;
+  l.takes.forEach(t => { if (before.get(t.id) !== t.buf) db.putAudio('take-' + t.id, t.buf).catch(() => { }); });
+  stopPlay(); persist(); render();
+}
+function addTake(n, buf, name, extra = {}) {
+  const l = lab(n);
+  snap(n);
+  const t = { id: uid(), name, buf, trimS: 0, trimE: buf.duration, fadeIn: 0, fadeOut: 0, markers: [], kind: 'rec', ...extra };
+  l.takes.push(t); l.active = t.id; W.cursor = 0;
+  db.putAudio('take-' + t.id, buf).catch(() => { });
+  persist();
+  return t;
+}
+function replaceBuf(t, buf) { t.buf = buf; db.putAudio('take-' + t.id, buf).catch(() => { }); }
+function sliceBuf(buf, s, e) {
+  const sr = buf.sampleRate, a = Math.floor(s * sr), b = Math.max(a + 1, Math.floor(e * sr));
+  const out = new AudioBuffer({ length: b - a, sampleRate: sr, numberOfChannels: buf.numberOfChannels });
+  for (let c = 0; c < buf.numberOfChannels; c++) out.copyToChannel(buf.getChannelData(c).subarray(a, b), c);
+  return out;
+}
+
+/* ---------------- audio: chain, preview, fades ---------------- */
+function chainFor(n) {
+  const l = lab(n), ctx = EF.ctx();
+  if (!l.chain) { l.chain = buildChain(ctx, l.fx, () => EF.bpm()); l.chain.output.connect(ctx.destination); }
+  l.chain.fx = l.fx;
+  return l.chain;
+}
+function applyFades(p, t, when, off, dur) {
+  const fi = (t.fadeIn || 0) / 1000, fo = (t.fadeOut || 0) / 1000, s = t.trimS, e = t.trimE;
+  p.setValueAtTime(fi > 0 ? clamp((off - s) / fi, 0, 1) : 1, when);
+  if (fi > 0 && off < s + fi) p.linearRampToValueAtTime(1, when + (s + fi - off));
+  if (fo > 0) {
+    const fs = Math.max(off, e - fo);
+    p.setValueAtTime(clamp((e - fs) / fo, 0, 1), when + (fs - off));
+    p.linearRampToValueAtTime(0, when + Math.max(0.001, e - off));
+  }
+}
+function play() {
+  stopPlay();
+  const n = L.cur, l = lab(n), t = active(n);
+  if (!t) return;
+  const ctx = EF.ctx(); EF.pause();
+  const ch = chainFor(n), when = ctx.currentTime + 0.03;
+  const startOff = (W.cursor >= t.trimS && W.cursor < t.trimE - 0.05) ? W.cursor : t.trimS;
+  const mk = (tk, off) => {
+    const s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = tk.buf; s.connect(g); g.connect(ch.input);
+    if (l.loop) { s.loop = true; s.loopStart = tk.trimS; s.loopEnd = tk.trimE; s.start(when, off); }
+    else { const d = tk.trimE - off; applyFades(g.gain, tk, when, off, d); s.start(when, off, d); }
+    return s;
+  };
+  const srcs = [mk(t, startOff)];
+  if (n === 'musicgen' && l.layer && l.layer !== t.id) { const lt = l.takes.find(x => x.id === l.layer); if (lt) srcs.push(mk(lt, lt.trimS)); }
+  if (!l.loop) srcs[0].onended = () => { if (W.pv && W.pv.srcs[0] === srcs[0]) stopPlay(); };
+  W.pv = { srcs, when, off: startOff, take: t, loop: l.loop };
+  updTransport(); loop();
+}
+function stopPlay() {
+  if (W.pv) { W.pv.srcs.forEach(s => { try { s.stop(); } catch (e) { } }); W.pv = null; }
+  updTransport(); drawWave();
+}
+function pvPos() {
+  const p = W.pv; if (!p) return null;
+  const t = p.take, el = EF.ctx().currentTime - p.when;
+  if (el < 0) return p.off;
+  if (!p.loop) return p.off + el;
+  const L0 = t.trimE - t.trimS, first = t.trimE - p.off;
+  return el < first ? p.off + el : t.trimS + ((el - first) % L0);
+}
+function click(ctx, time, acc) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = acc ? 1760 : 1180;
+  g.gain.setValueAtTime(acc ? 0.4 : 0.25, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+  o.connect(g); g.connect(ctx.destination); o.start(time); o.stop(time + 0.06);
+}
+
+/* ---------------- recorder (mic / guitar via AudioWorklet) ---------------- */
+const WORKLET = `class C extends AudioWorkletProcessor{constructor(){super();this.on=false;this.at=0;this.port.onmessage=e=>{if(e.data.cmd==='start'){this.on=true;this.at=e.data.at}else if(e.data.cmd==='stop'){this.on=false;this.port.postMessage({done:true})}}}
+process(inputs){const i=inputs[0];if(this.on&&i&&i[0]){const end=currentFrame+i[0].length;if(end>this.at){const s=Math.max(0,this.at-currentFrame);this.port.postMessage(i[0].slice(s))}}return true}}registerProcessor('ef-capture',C)`;
+const R = { stream: null, src: null, gain: null, an: null, node: null, chunks: [], len: 0, on: false, peaks: [], devices: [], monitorTo: null, wl: false, clickT: 0 };
+async function ensureInput() {
+  if (R.stream) return;
+  const ctx = EF.ctx();
+  const dev = L.prefs.input;
+  R.stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: dev ? { exact: dev } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  R.src = ctx.createMediaStreamSource(R.stream);
+  R.gain = ctx.createGain(); R.gain.gain.value = dbToGain(L.prefs.gainDb);
+  R.an = ctx.createAnalyser(); R.an.fftSize = 2048;
+  R.src.connect(R.gain); R.gain.connect(R.an);
+  if (!R.wl) { const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })); await ctx.audioWorklet.addModule(url); R.wl = true; }
+  R.node = new AudioWorkletNode(ctx, 'ef-capture', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+  const z = ctx.createGain(); z.gain.value = 0;
+  R.gain.connect(R.node); R.node.connect(z); z.connect(ctx.destination);
+  R.node.port.onmessage = e => {
+    if (e.data && e.data.done) finishRec();
+    else if (e.data instanceof Float32Array) {
+      R.chunks.push(e.data); R.len += e.data.length;
+      let m = 0; for (let i = 0; i < e.data.length; i++) { const v = Math.abs(e.data[i]); if (v > m) m = v; }
+      R.peaks.push(m);
+    }
+  };
+  try { R.devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'); } catch (e) { }
+  setMonitor(L.prefs.monitor);
+  loop();
+}
+function closeInput() {
+  if (!R.stream) return;
+  setMonitor(false);
+  R.stream.getTracks().forEach(t => t.stop());
+  [R.src, R.gain, R.an, R.node].forEach(n => { try { n.disconnect(); } catch (e) { } });
+  R.stream = null;
+}
+function setMonitor(on) {
+  if (!R.gain) return;
+  if (R.monitorTo) { try { R.gain.disconnect(R.monitorTo); } catch (e) { } R.monitorTo = null; }
+  if (on) { const ch = chainFor(L.cur); R.gain.connect(ch.input); R.monitorTo = ch.input; }
+}
+async function recStart() {
+  try { await ensureInput(); }
+  catch (e) { recMsg(e.name === 'NotAllowedError' ? 'Microphone permission was blocked. Allow it for this site in Chrome settings and try again.' : 'Could not open the input: ' + e.message, true); return; }
+  const ctx = EF.ctx(); EF.pause(); stopPlay();
+  const spb = 60 / EF.bpm(), lead = L.prefs.countIn ? 4 * spb : 0.05, at = ctx.currentTime + lead;
+  if (L.prefs.countIn) for (let k = 0; k < 4; k++) click(ctx, ctx.currentTime + k * spb, k === 0);
+  R.chunks = []; R.len = 0; R.peaks = []; R.on = true; R.t0 = at;
+  R.node.port.postMessage({ cmd: 'start', at: Math.round(at * ctx.sampleRate) });
+  if (L.prefs.click) {
+    let next = at;
+    R.clickT = setInterval(() => { while (next < ctx.currentTime + 0.15) { click(ctx, next, Math.round((next - at) / spb) % 4 === 0); next += spb; } }, 40);
+  }
+  updRec();
+}
+function recStop() { if (!R.on) return; R.on = false; clearInterval(R.clickT); R.node.port.postMessage({ cmd: 'stop' }); updRec(); }
+function finishRec() {
+  const ctx = EF.ctx();
+  if (!R.len) { recMsg('Nothing was recorded.', true); return; }
+  const b = ctx.createBuffer(1, R.len, ctx.sampleRate), d = b.getChannelData(0);
+  let o = 0; for (const c of R.chunks) { d.set(c, o); o += c.length; }
+  R.chunks = [];
+  const n = L.cur, cnt = lab(n).takes.filter(t => t.kind === 'rec').length + 1;
+  addTake(n, b, (n === 'musicgen' ? 'Guitar take ' : n === 'lyrics' ? 'Scratch take ' : 'Vocal take ') + cnt, { kind: 'rec' });
+  render();
+}
+function recMsg(m, err) { const s = $('#recStat'); if (s) { s.textContent = m; s.className = 'stat' + (err ? ' err' : ''); } }
+async function importFile(f) {
+  try {
+    const ctx = EF.ctx(), b = await ctx.decodeAudioData(await f.arrayBuffer());
+    addTake(L.cur, b, f.name.replace(/\.[^.]+$/, '').slice(0, 40), { kind: 'import' });
+    render();
+  } catch (e) { toast('Could not read that audio file'); }
+}
+
+/* ---------------- waveform editor ---------------- */
+const peakCache = new WeakMap();
+function peaksFor(buf, w) {
+  const c = peakCache.get(buf);
+  if (c && c.w === w) return c;
+  const d = buf.getChannelData(0), d2 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null, step = d.length / w, mn = new Float32Array(w), mx = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    let lo = 1, hi = -1;
+    const a = Math.floor(x * step), b = Math.min(d.length, Math.floor((x + 1) * step)), inc = Math.max(1, Math.floor((b - a) / 200));
+    for (let i = a; i < b; i += inc) { const v = d2 ? (d[i] + d2[i]) / 2 : d[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    mn[x] = lo > hi ? 0 : lo; mx[x] = lo > hi ? 0 : hi;
+  }
+  const r = { w, mn, mx }; peakCache.set(buf, r); return r;
+}
+function drawWave() {
+  const cv = $('#lwave'); if (!cv) return;
+  const t = active(), dpr = devicePixelRatio || 1, Wd = cv.clientWidth, H = cv.clientHeight;
+  if (!Wd) return;
+  cv.width = Wd * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const css = getComputedStyle(document.body), acc = css.getPropertyValue('--acc2').trim() || '#A74FFF';
+  if (!t) { g.fillStyle = css.getPropertyValue('--dim'); g.font = '13px Inter,sans-serif'; g.textAlign = 'center'; g.fillText('Record, import or generate a take', Wd / 2, H / 2 + 4); return; }
+  const dur = t.buf.duration, X = s => s / dur * Wd, p = peaksFor(t.buf, Math.floor(Wd)), mid = H / 2;
+  for (let x = 0; x < p.w; x++) {
+    const s = x / Wd * dur, inside = s >= t.trimS && s <= t.trimE;
+    g.fillStyle = inside ? acc : 'rgba(139,144,166,.35)';
+    const y1 = mid - p.mx[x] * (mid - 8), y2 = mid - p.mn[x] * (mid - 8);
+    g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+  }
+  g.fillStyle = 'rgba(15,17,26,.45)'; g.fillRect(0, 0, X(t.trimS), H); g.fillRect(X(t.trimE), 0, Wd - X(t.trimE), H);
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1;
+  if (t.fadeIn) { g.beginPath(); g.moveTo(X(t.trimS), H - 4); g.lineTo(X(t.trimS + t.fadeIn / 1000), 4); g.stroke(); }
+  if (t.fadeOut) { g.beginPath(); g.moveTo(X(t.trimE - t.fadeOut / 1000), 4); g.lineTo(X(t.trimE), H - 4); g.stroke(); }
+  g.font = '11px Inter,sans-serif'; g.textAlign = 'left';
+  (t.markers || []).forEach(m => {
+    const x = X(m.t); g.fillStyle = '#4B8BFF'; g.fillRect(x, 0, 1.5, H);
+    const w = Math.min(120, g.measureText(m.text).width + 10);
+    g.fillStyle = 'rgba(75,139,255,.9)'; g.fillRect(x, 2, w, 16); g.fillStyle = '#fff'; g.fillText(m.text.slice(0, 22), x + 4, 14);
+  });
+  [t.trimS, t.trimE].forEach((s, i) => { const x = X(s); g.fillStyle = '#fff'; g.fillRect(x - (i ? 2 : 0), 0, 2, H); g.fillRect(x - (i ? 8 : 0), mid - 14, 8, 28); });
+  const pos = pvPos();
+  const cx = X(pos != null ? pos : W.cursor);
+  g.fillStyle = pos != null ? '#18E4A8' : '#FACC15'; g.fillRect(cx - 0.75, 0, 1.5, H);
+}
+function waveDown(e) {
+  const t = active(); if (!t) return;
+  const cv = e.currentTarget, r = cv.getBoundingClientRect(), dur = t.buf.duration, X = s => s / dur * r.width, tAt = x => clamp(x / r.width * dur, 0, dur);
+  const x = e.clientX - r.left;
+  let mode = null;
+  if (Math.abs(x - X(t.trimS)) < 22) mode = 's'; else if (Math.abs(x - X(t.trimE)) < 22) mode = 'e';
+  e.preventDefault();
+  try { cv.setPointerCapture(e.pointerId); } catch (er) { }
+  if (mode) snap();
+  const mv = ev => {
+    const tt = tAt(ev.clientX - r.left);
+    if (mode === 's') t.trimS = Math.min(tt, t.trimE - 0.05);
+    else if (mode === 'e') t.trimE = Math.max(tt, t.trimS + 0.05);
+    else W.cursor = tt;
+    drawWave();
+  };
+  mv(e);
+  cv.onpointermove = mv;
+  cv.onpointerup = cv.onpointercancel = () => { cv.onpointermove = null; persist(); updEditInfo(); if (!mode && W.pv) play(); };
+}
+function edit(kind) {
+  const n = L.cur, l = lab(n), t = active(n);
+  if (!t) return;
+  stopPlay();
+  if (kind === 'split') {
+    const c = W.cursor;
+    if (c <= 0.05 || c >= t.buf.duration - 0.05) { toast('Tap the waveform where you want to split'); return; }
+    snap();
+    const b = { ...t, id: uid(), name: t.name + ' (B)', buf: sliceBuf(t.buf, c, t.buf.duration), trimS: Math.max(0, t.trimS - c), trimE: Math.max(0.05, t.trimE - c), markers: (t.markers || []).filter(m => m.t >= c).map(m => ({ ...m, t: m.t - c })) };
+    b.trimE = Math.min(b.trimE, b.buf.duration);
+    replaceBuf(t, sliceBuf(t.buf, 0, c));
+    t.trimS = Math.min(t.trimS, c - 0.05); t.trimE = Math.min(t.trimE, c); t.markers = (t.markers || []).filter(m => m.t < c);
+    l.takes.splice(l.takes.indexOf(t) + 1, 0, b);
+    db.putAudio('take-' + b.id, b.buf).catch(() => { });
+  } else if (kind === 'crop') {
+    snap();
+    const s = t.trimS;
+    replaceBuf(t, sliceBuf(t.buf, t.trimS, t.trimE));
+    t.markers = (t.markers || []).filter(m => m.t >= s && m.t < t.trimE).map(m => ({ ...m, t: m.t - s }));
+    t.trimS = 0; t.trimE = t.buf.duration; W.cursor = 0;
+  } else if (kind === 'normalize') {
+    snap();
+    const b = sliceBuf(t.buf, 0, t.buf.duration), a = Math.floor(t.trimS * b.sampleRate), z = Math.floor(t.trimE * b.sampleRate);
+    let pk = 0;
+    for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = a; i < z; i++) pk = Math.max(pk, Math.abs(d[i])); }
+    if (pk < 1e-5) { toast('This take is silent'); return; }
+    const gn = dbToGain(-1) / pk;
+    for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= gn; }
+    replaceBuf(t, b);
+    toast(`Normalized to −1 dB (${gn > 1 ? '+' : ''}${(20 * Math.log10(gn)).toFixed(1)} dB)`);
+  } else if (kind === 'delete') {
+    snap();
+    l.takes = l.takes.filter(x => x !== t);
+    db.delAudio('take-' + t.id).catch(() => { });
+    l.active = l.takes[0] ? l.takes[0].id : null;
+    if (l.layer === t.id) l.layer = null;
+  }
+  persist(); render();
+}
+
+/* ---------------- FX rack UI ---------------- */
+const FXP = {
+  'comp.threshold': [-60, 0, 1, 'dB'], 'comp.ratio': [1, 20, 0.1, 'ratio'], 'comp.attack': [0.001, 0.2, 0.001, 'ms'], 'comp.release': [0.02, 1, 0.01, 'ms'], 'comp.knee': [0, 30, 1, 'dB'], 'comp.makeup': [0, 24, 0.5, 'dB'],
+  'amp.drive': [0, 100, 1, 'int'], 'amp.tone': [-1, 1, 0.05, 'tone'], 'amp.level': [-24, 6, 0.5, 'dB'],
+  'delay.feedback': [0, 0.9, 0.01, '%'], 'delay.mix': [0, 1, 0.01, '%'], 'delay.hp': [20, 2000, 0, 'Hz', 1], 'delay.lp': [1000, 18000, 0, 'Hz', 1],
+  'reverb.decay': [0.3, 8, 0.1, 's'], 'reverb.predelay': [0, 200, 1, 'msr'], 'reverb.mix': [0, 1, 0.01, '%'],
+  'limiter.ceiling': [-6, 0, 0.1, 'dB'],
+  'band.f': [20, 20000, 0, 'Hz', 1], 'band.g': [-18, 18, 0.5, 'dB'], 'band.q': [0.1, 10, 0, 'q', 1]
+};
+function fmt(v, u) {
+  if (u === 'dB') return (v > 0 ? '+' : '') + (+v).toFixed(1) + ' dB';
+  if (u === 'ratio') return (+v).toFixed(1) + ':1';
+  if (u === 'ms') return Math.round(v * 1000) + ' ms';
+  if (u === 'msr') return Math.round(v) + ' ms';
+  if (u === '%') return Math.round(v * 100) + '%';
+  if (u === 'Hz') return v >= 1000 ? (v / 1000).toFixed(1) + ' kHz' : Math.round(v) + ' Hz';
+  if (u === 's') return (+v).toFixed(1) + ' s';
+  if (u === 'tone') return v === 0 ? 'Flat' : (v < 0 ? 'Dark ' : 'Bright ') + Math.round(Math.abs(v) * 100);
+  if (u === 'q') return 'Q ' + (+v).toFixed(2);
+  return String(Math.round(v));
+}
+function fxSlider(path, label, val) {
+  const [min, max, step, u, log] = FXP[path], v = log ? Math.round(Math.log(val / min) / Math.log(max / min) * 1000) : val;
+  return `<label class="sl"><span>${label}</span><input type="range" data-fx="${path}" min="${log ? 0 : min}" max="${log ? 1000 : max}" step="${log ? 1 : step}" value="${v}"><output>${fmt(val, u)}</output></label>`;
+}
+function mod(k, name, on, sum, body) {
+  return `<details class="fxm" data-mod="${k}"${W.open[k] ? ' open' : ''}><summary><button class="tg${on ? ' on' : ''}" data-fxon="${k}" aria-pressed="${on}">${on ? 'On' : 'Off'}</button>${name}<small>${sum}</small></summary><div>${body}</div></details>`;
+}
+function bandCtl(f) {
+  const b = f.eq.bands[W.band]; if (!b) return '';
+  const cut = b.type === 'highpass' || b.type === 'lowpass';
+  return `<div class="ch3" style="margin:8px 0 2px"><b style="flex:1;font-size:14px">${b.label}</b><button class="tg${b.on ? ' on' : ''}" data-bandon="${W.band}">${b.on ? 'On' : 'Off'}</button></div>
+    ${fxSlider('band.f', 'Frequency', b.f)}${cut ? '' : fxSlider('band.g', 'Gain', b.g)}${fxSlider('band.q', b.type === 'peaking' ? 'Width (Q)' : 'Slope (Q)', b.q)}`;
+}
+function fxUI(n) {
+  const f = lab(n).fx;
+  return `<section class="card"><h3>FX rack</h3><p class="note2" style="margin:2px 0 0">EQ → Compressor → Amp → Delay → Reverb → Limiter · tap a module to open it</p>
+  ${mod('eq', 'Parametric EQ', f.eq.on, f.eq.bands.filter(b => b.on && (b.g || b.type.endsWith('pass'))).length + ' active', `<canvas class="eqc" id="leq" aria-label="EQ curve, drag the points"></canvas><div class="seg" style="margin-top:8px">${f.eq.bands.map((b, i) => `<button data-band="${i}" class="${W.band === i ? 'on' : ''}">${b.label}</button>`).join('')}</div><div id="bandctl">${bandCtl(f)}</div>`)}
+  ${mod('comp', 'Compressor', f.comp.on, `${f.comp.threshold} dB · ${f.comp.ratio.toFixed(1)}:1`, `${fxSlider('comp.threshold', 'Threshold', f.comp.threshold)}${fxSlider('comp.ratio', 'Ratio', f.comp.ratio)}${fxSlider('comp.attack', 'Attack', f.comp.attack)}${fxSlider('comp.release', 'Release', f.comp.release)}${fxSlider('comp.knee', 'Knee', f.comp.knee)}${fxSlider('comp.makeup', 'Makeup', f.comp.makeup)}<label class="sl"><span>Reduction</span><div class="gr"><i id="grm"></i></div><output id="grv">0 dB</output></label>`)}
+  ${mod('amp', 'Amp &amp; Cab', f.amp.on, AMPS[f.amp.model].label, `<div class="seg" style="margin-bottom:6px">${Object.entries(AMPS).map(([k, a]) => `<button data-amp="${k}" class="${f.amp.model === k ? 'on' : ''}">${a.label}</button>`).join('')}</div>${fxSlider('amp.drive', 'Drive', f.amp.drive)}${fxSlider('amp.tone', 'Tone', f.amp.tone)}${fxSlider('amp.level', 'Level', f.amp.level)}<div class="ch3" style="margin-top:6px"><span style="flex:1;font-size:14px">Speaker cabinet</span><button class="tg${f.amp.cab ? ' on' : ''}" data-cab>${f.amp.cab ? 'On' : 'Off'}</button></div>`)}
+  ${mod('delay', 'Ping-pong delay', f.delay.on, f.delay.div, `<div class="seg" style="margin-bottom:6px">${Object.keys(DIVS).map(d => `<button data-div="${d}" class="${f.delay.div === d ? 'on' : ''}">${d}</button>`).join('')}</div>${fxSlider('delay.feedback', 'Feedback', f.delay.feedback)}${fxSlider('delay.mix', 'Mix', f.delay.mix)}${fxSlider('delay.hp', 'Damp low', f.delay.hp)}${fxSlider('delay.lp', 'Damp high', f.delay.lp)}`)}
+  ${mod('reverb', 'Reverb', f.reverb.on, f.reverb.preset, `<div class="seg" style="margin-bottom:6px">${REVERBS.map(p => `<button data-rv="${p}" class="${f.reverb.preset === p ? 'on' : ''}">${p}</button>`).join('')}</div>${fxSlider('reverb.decay', 'Decay', f.reverb.decay)}${fxSlider('reverb.predelay', 'Pre-delay', f.reverb.predelay)}${fxSlider('reverb.mix', 'Mix', f.reverb.mix)}`)}
+  ${mod('limiter', 'Master limiter', f.limiter.on, fmt(f.limiter.ceiling, 'dB') + ' ceiling', `${fxSlider('limiter.ceiling', 'Ceiling', f.limiter.ceiling)}<p class="note2">Bounced takes also get a true-peak check, so they never go over this ceiling.</p>`)}
+  </section>`;
+}
+function fxChanged(rebuildEq) {
+  const l = lab(L.cur);
+  if (l.chain) { l.chain.fx = l.fx; l.chain.update(); }
+  if (R.monitorTo && l.chain && R.monitorTo !== l.chain.input) setMonitor(L.prefs.monitor);
+  if (rebuildEq) { const c = $('#bandctl'); if (c) c.innerHTML = bandCtl(l.fx); }
+  drawEq(); persist();
+}
+function drawEq() {
+  const cv = $('#leq'); if (!cv) return;
+  const f = lab(L.cur).fx, dpr = devicePixelRatio || 1, Wd = cv.clientWidth, H = cv.clientHeight;
+  if (!Wd) return;
+  cv.width = Wd * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const xf = fr => Math.log(fr / 20) / Math.log(1000) * Wd, yd = db => H / 2 - db / 18 * (H / 2 - 14);
+  g.strokeStyle = 'rgba(139,144,166,.16)'; g.fillStyle = '#8B90A6'; g.font = '10px Inter,sans-serif';
+  [50, 100, 200, 500, 1000, 2000, 5000, 10000].forEach(fr => { const x = xf(fr); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); if ([100, 1000, 10000].includes(fr)) g.fillText(fr >= 1000 ? fr / 1000 + 'k' : fr, x + 3, H - 5); });
+  g.strokeStyle = 'rgba(139,144,166,.35)'; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(Wd, H / 2); g.stroke();
+  const n = Math.max(64, Math.floor(Wd)), fq = new Float32Array(n);
+  for (let i = 0; i < n; i++) fq[i] = 20 * 1000 ** (i / (n - 1));
+  const tot = eqResponse(f, fq);
+  const gr = g.createLinearGradient(0, 0, Wd, 0);
+  gr.addColorStop(0, '#A74FFF'); gr.addColorStop(0.38, '#4B8BFF'); gr.addColorStop(0.68, '#2DD4BF'); gr.addColorStop(1, '#F4A236');
+  g.beginPath(); g.moveTo(0, H / 2);
+  for (let i = 0; i < n; i++) g.lineTo(i / (n - 1) * Wd, yd(clamp(tot[i], -24, 24)));
+  g.lineTo(Wd, H / 2); g.closePath(); g.globalAlpha = 0.3; g.fillStyle = gr; g.fill(); g.globalAlpha = 1;
+  g.beginPath();
+  for (let i = 0; i < n; i++) { const x = i / (n - 1) * Wd, y = yd(clamp(tot[i], -24, 24)); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.strokeStyle = gr; g.lineWidth = 2.5; g.shadowColor = '#8B5CF6'; g.shadowBlur = 14; g.stroke(); g.shadowBlur = 0;
+  const cols = ['#FF6B6B', '#A74FFF', '#2DD4BF', '#F4A236', '#4B8BFF'];
+  f.eq.bands.forEach((b, i) => {
+    const x = xf(b.f), y = b.type.endsWith('pass') ? H / 2 : yd(b.g);
+    g.globalAlpha = b.on ? 1 : 0.35; g.beginPath(); g.arc(x, y, i === W.band ? 11 : 9, 0, 7); g.fillStyle = cols[i]; g.fill();
+    if (i === W.band) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+    g.globalAlpha = 1; g.fillStyle = '#0F111A'; g.font = 'bold 10px Inter,sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), x, y + 3.5); g.textAlign = 'left';
+  });
+}
+function eqDown(e) {
+  const cv = e.currentTarget, f = lab(L.cur).fx, r = cv.getBoundingClientRect(), Wd = r.width, H = r.height;
+  const xf = fr => Math.log(fr / 20) / Math.log(1000) * Wd, yd = db => H / 2 - db / 18 * (H / 2 - 14);
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  let best = W.band, bd = 34;
+  f.eq.bands.forEach((b, i) => { const d = Math.hypot(xf(b.f) - px, (b.type.endsWith('pass') ? H / 2 : yd(b.g)) - py); if (d < bd) { bd = d; best = i; } });
+  e.preventDefault();
+  if (best !== W.band) { W.band = best; $$('[data-band]').forEach(x => x.classList.toggle('on', +x.dataset.band === best)); }
+  const b = f.eq.bands[W.band];
+  if (!b.on) b.on = true;
+  try { cv.setPointerCapture(e.pointerId); } catch (er) { }
+  const set = ev => {
+    const x = clamp(ev.clientX - r.left, 0, Wd), y = clamp(ev.clientY - r.top, 0, H);
+    b.f = Math.round(clamp(20 * 1000 ** (x / Wd), 20, 20000));
+    if (!b.type.endsWith('pass')) b.g = Math.round(clamp((H / 2 - y) / (H / 2 - 14) * 18, -18, 18) * 2) / 2;
+    fxChanged(false);
+  };
+  set(e);
+  cv.onpointermove = set;
+  cv.onpointerup = cv.onpointercancel = () => { cv.onpointermove = null; fxChanged(true); };
+}
+
+/* ---------------- Lab panels ---------------- */
+const keyWords = k => { const [r, q] = String(k || '').split(' '); return r ? r + (q === 'Maj' ? ' major' : ' minor') : ''; };
+function mgPromptFull() {
+  const p = L.prefs, s = (p.mgPrompt || '').trim();
+  if (!s) return '';
+  const add = [];
+  if (p.mgUseRiff && W.riff) {
+    if (W.riff.key) add.push('in ' + keyWords(W.riff.key));
+    if (W.riff.bpm) add.push(W.riff.bpm + ' bpm');
+    add.push('to accompany an electric guitar riff');
+  } else if (p.mgInject) add.push(EF.bpm() + ' bpm', 'in ' + keyWords(EF.key()));
+  return add.length ? s + ', ' + add.join(', ') : s;
+}
+function range(id, label, min, max, step, val, txt) {
+  return `<label>${label} <output id="${id}O">${txt}</output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
+}
+function mgUI() {
+  const p = L.prefs, busy = W.busy.musicgen, c = W.caps || {};
+  return `<section class="card ai"><div class="ch3"><h3>${ic('spark')} MusicGen <small>runs on your phone</small></h3></div>
+  <textarea class="in" id="mgPrompt" maxlength="300" placeholder="Lo-fi drums and warm bass, dusty vinyl">${esc(p.mgPrompt)}</textarea>
+  <div class="chips" style="margin:8px 0">${MG_STYLES.map(([n, t]) => `<button class="chip" data-mgs="${esc(t)}">${n}</button>`).join('')}</div>
+  <div class="aig">
+    ${range('mgSeconds', 'Length', 4, 12, 1, p.mgSeconds, p.mgSeconds + ' s')}
+    ${range('mgGuid', 'Guidance', 1, 10, 0.5, p.mgGuid, (+p.mgGuid).toFixed(1))}
+    ${range('mgTemp', 'Temperature', 0.5, 1.5, 0.05, p.mgTemp, (+p.mgTemp).toFixed(2))}
+    <label>Seed <span style="display:flex;gap:6px;align-items:center"><input class="in" id="mgSeed" inputmode="numeric" value="${esc(p.mgSeed)}" placeholder="random" style="min-height:38px"${p.mgRandSeed ? ' disabled' : ''}></span></label>
+  </div>
+  <label class="ck"><input type="checkbox" id="mgRandSeed"${p.mgRandSeed ? ' checked' : ''}> New random seed each time</label>
+  <label class="ck"><input type="checkbox" id="mgInject"${p.mgInject ? ' checked' : ''}> Add the song's tempo &amp; key (${EF.bpm()} BPM · ${esc(EF.key())})</label>
+  <label class="ck"><input type="checkbox" id="mgUseRiff"${p.mgUseRiff ? ' checked' : ''}${W.riff ? '' : ' disabled'}> Match my riff${W.riff ? ` (${W.riff.key ? esc(W.riff.key) : 'key unclear'}${W.riff.bpm ? ' · ~' + W.riff.bpm + ' BPM' : ''})` : ''}</label>
+  <div class="brow" style="margin-top:4px"><button id="mgRiff">${ic('mic')} Read key &amp; tempo from active take</button></div>
+  <label class="sl" style="margin-top:6px"><span>Quality</span><select id="mgQ"><option value="auto">Auto${c.webgpu ? ' (GPU)' : ' (CPU)'}</option><option value="gpu"${c.webgpu ? '' : ' disabled'}>GPU fp16 · ~1.2 GB</option><option value="wasm">Compact q8 · ~650 MB, slower</option></select><output></output></label>
+  <div class="brow"><button class="cta" id="mgGo"${busy ? ' disabled' : ''}>${ic('spark')} Generate stem</button>${busy ? '<button id="mgStop">Stop early</button>' : ''}</div>
+  <div class="prog"><i id="mgBar"></i></div><div class="stat" id="mgStat">${esc(W.mgMsg || '')}</div>
+  <p class="note2">Prompt sent: <i id="mgFull">${esc(mgPromptFull()) || '—'}</i></p>
+  <p class="note2">MusicGen Small can't listen to audio. "Match my riff" reads the take's key and tempo and writes them into the prompt, and "Play along" below lets you hear the stem with your guitar.</p></section>`;
+}
+const rhymeTags = sc => ({ AABB: ['A', 'A', 'B', 'B'], ABAB: ['A', 'B', 'A', 'B'], ABCB: ['A', 'B', 'C', 'B'] }[sc] || ['–', '–', '–', '–']);
+function syl(word) { let w = word.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1; w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, ''); const m = w.match(/[aeiouy]{1,2}/g); return Math.max(1, m ? m.length : 1); }
+const sylLine = l => l.split(/\s+/).reduce((a, w) => a + syl(w), 0);
+function lyUI() {
+  const Ly = EF.getLyrics(), tags = rhymeTags(Ly.scheme), busy = W.busy.lyrics, p = L.prefs;
+  return `<section class="card ai"><div class="ch3"><h3>${ic('spark')} Lyric booth</h3><span class="guard">1–4 lines</span></div>
+  <label class="sl"><span>Model</span><select id="llmSel"><option value="auto">Auto (best for this phone)</option><option value="ministral"${p.llm === 'ministral' ? ' selected' : ''}>Ministral 3 · 3B (~3 GB, GPU)</option><option value="qwen"${p.llm === 'qwen' ? ' selected' : ''}>Qwen2.5 Lite (~0.5 GB)</option></select><output></output></label>
+  <div class="seg" style="margin:6px 0 10px">${['AABB', 'ABAB', 'ABCB', 'Free'].map(s => `<button data-sch="${s}" class="${Ly.scheme === s ? 'on' : ''}">${s}</button>`).join('')}</div>
+  ${Ly.lines.map((l, i) => `<div class="ln"><span class="rl">${tags[i]}</span><input class="in" data-l="${i}" value="${esc(l)}" maxlength="90" placeholder="${i ? 'Next line…' : 'Write a line, or let AI start'}"><span class="syl"><b>${sylLine(l)}</b>syl</span><button class="xb" data-rml="${i}" aria-label="Remove line"${Ly.lines.length < 2 ? ' disabled' : ''}>${ic('x')}</button></div>`).join('')}
+  <div class="brow" style="margin-top:2px"><button id="lyAdd"${Ly.lines.length >= 4 ? ' disabled' : ''}>+ Line</button></div>
+  <input class="in" id="lyVibe" style="margin-top:10px" placeholder="Topic or mood (optional)" value="${esc(Ly.vibe || '')}" maxlength="80">
+  <div class="brow"><button class="cta" data-ly="continue"${busy ? ' disabled' : ''}>${ic('spark')} Continue</button><button data-ly="rhyme"${busy ? ' disabled' : ''}>Rhyme</button><button data-ly="rewrite"${busy ? ' disabled' : ''}>Rewrite</button>${busy ? '<button id="lyStop">Stop</button>' : ''}</div>
+  <div class="prog"><i id="lyBar"></i></div><div class="stat" id="lyStat">${esc(W.lyMsg || '')}</div>
+  <div class="lyrbox" id="lyOut"${W.lyOut ? '' : ' hidden'}>${esc(W.lyOut || '')}</div>
+  <p class="note2">Three guardrails: the model is asked for an exact number of lines, generation stops the moment it goes past that, and the result is cleaned to 1–4 lines. Lines here are the same ones in the DAW's Co-Writer tab.</p></section>`;
+}
+const fmtT = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ':' + (s % 60).toFixed(1).padStart(4, '0'); };
+const parseT = v => { const m = String(v).trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); return m ? (+(m[1] || 0)) * 60 + (+m[2]) : null; };
+function whUI() {
+  const t = active('whisper'), busy = W.busy.whisper, p = L.prefs;
+  const rows = t ? (t.markers || []).map((m, i) => `<div class="mrow"><input class="in" data-mt="${i}" value="${fmtT(m.t)}" inputmode="decimal" aria-label="Time"><input class="in" data-mx="${i}" value="${esc(m.text)}" aria-label="Text"><button class="xb" data-md="${i}" aria-label="Delete marker">${ic('x')}</button></div>`).join('') : '';
+  return `<section class="card ai"><div class="ch3"><h3>${ic('spark')} Transcribe</h3><small class="hint">16 kHz mono, chunked, timestamps</small></div>
+  <label class="sl"><span>Model</span><select id="whSel"><option value="whisperTiny">Whisper tiny.en · fast</option><option value="whisperBase"${p.wh === 'whisperBase' ? ' selected' : ''}>Whisper base · more accurate</option></select><output></output></label>
+  <div class="brow"><button class="cta" id="whGo"${busy || !t ? ' disabled' : ''}>${ic('spark')} Transcribe active take</button></div>
+  <div class="prog"><i id="whBar"></i></div><div class="stat" id="whStat">${esc(W.whMsg || (t ? '' : 'Record or import a vocal take below first.'))}</div>
+  ${rows ? `<h4 class="h4">Lyric markers</h4>${rows}` : ''}
+  ${t ? `<div class="brow"><button id="whAdd">+ Marker at cursor</button>${(t.markers || []).length ? '<button id="whCopy">Copy to lyric booth</button>' : ''}</div>` : ''}
+  <p class="note2">Whisper picks up singing and speech. Instrument-only takes won't produce words. Markers travel with the clip when you Move to DAW.</p></section>`;
+}
+
+/* ---------------- workspace (takes, editor, recorder) ---------------- */
+function wsUI(n) {
+  const l = lab(n), t = active(n), others = l.takes.filter(x => x !== t);
+  return `<section class="card"><div class="ch3"><h3>Takes</h3><label class="btn" style="min-height:38px">${ic('up')} Import<input type="file" id="labFile" accept="audio/*" hidden></label></div>
+  <div class="takes">${l.takes.map(x => `<button class="chip${x === t ? ' on' : ''}" data-take="${x.id}">${esc(x.name)}</button>`).join('') || '<span class="hint">No takes yet.</span>'}</div>
+  <canvas class="wave" id="lwave" aria-label="Waveform editor: drag the white handles to trim, tap to place the cursor"></canvas>
+  <div class="einfo hint" id="einfo">${editInfo(t)}</div>
+  <div class="tools2">
+    <button id="lPlay" class="cta" style="min-width:96px"${t ? '' : ' disabled'}>${W.pv ? ic('stop') + ' Stop' : ic('play') + ' Play'}</button>
+    <button id="lLoop" class="${l.loop ? 'tg on' : ''}" aria-pressed="${l.loop}">${ic('loop')} Loop</button>
+    <button data-ed="split"${t ? '' : ' disabled'}>${ic('cut')} Split</button>
+    <button data-ed="crop"${t ? '' : ' disabled'}>${ic('crop')} Crop</button>
+    <button data-ed="normalize"${t ? '' : ' disabled'}>${ic('norm')} Normalize</button>
+    <button id="lUndo"${l.undo.length ? '' : ' disabled'} aria-label="Undo">${ic('undo')}</button>
+    <button id="lRedo"${l.redo.length ? '' : ' disabled'} aria-label="Redo">${ic('redo')}</button>
+    <button data-ed="delete"${t ? '' : ' disabled'} aria-label="Delete take">${ic('trash')}</button>
+  </div>
+  ${t ? `<div class="aig" style="margin-top:10px">${range('fadeIn', 'Fade in', 0, 3000, 10, t.fadeIn, t.fadeIn + ' ms')}${range('fadeOut', 'Fade out', 0, 3000, 10, t.fadeOut, t.fadeOut + ' ms')}</div>` : ''}
+  ${n === 'musicgen' && t && others.length ? `<label class="sl" style="margin-top:6px"><span>${ic('layers')} Play along</span><select id="layer"><option value="">Nothing</option>${others.map(x => `<option value="${x.id}"${l.layer === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><output></output></label>` : ''}
+  </section>`;
+}
+const editInfo = t => t ? `${fmtT(t.trimS)} → ${fmtT(t.trimE)} · ${(t.trimE - t.trimS).toFixed(1)} s of ${t.buf.duration.toFixed(1)} s · ${t.buf.sampleRate / 1000} kHz` : '';
+function updEditInfo() { const e = $('#einfo'); if (e) e.textContent = editInfo(active()); }
+function recUI() {
+  const p = L.prefs, has = !!R.stream;
+  return `<section class="card"><div class="ch3"><h3>${ic('mic')} Record</h3><small class="hint">guitar, vocals, hums</small></div>
+  ${has ? `<label class="sl"><span>Input</span><select id="rIn"><option value="">Default input</option>${R.devices.map(d => `<option value="${esc(d.deviceId)}"${p.input === d.deviceId ? ' selected' : ''}>${esc(d.label || 'Input')}</option>`).join('')}</select><output></output></label>` : `<p class="note2" style="margin-top:0">For guitar: plug into a USB-C audio interface, or put the phone near your amp. Use headphones if you turn on monitoring.</p>`}
+  <div class="aig" style="grid-template-columns:1fr;margin:6px 0 0">${range('gainDb', 'Input gain', -12, 24, 0.5, p.gainDb, fmt(p.gainDb, 'dB'))}</div>
+  <canvas class="rwave" id="rwave" aria-label="Live input"></canvas>
+  <div class="lvl"><i id="rlvl"></i></div>
+  <div class="ckrow"><label class="ck"><input type="checkbox" id="monitor"${p.monitor ? ' checked' : ''}> Monitor through FX</label><label class="ck"><input type="checkbox" id="countIn"${p.countIn ? ' checked' : ''}> 1-bar count-in</label><label class="ck"><input type="checkbox" id="clickOn"${p.click ? ' checked' : ''}> Click while recording</label></div>
+  <div class="brow">${R.on ? `<button class="recb on" id="rStop">${ic('stop')} Stop · <span id="rTime">0:00.0</span></button>` : `<button class="recb" id="rGo">● Record</button>${has ? '<button id="rOff">Close input</button>' : ''}`}</div>
+  <div class="stat" id="recStat"></div></section>`;
+}
+function updRec() { const s = $('#recSec'); if (s) s.innerHTML = recUI(); }
+function updTransport() {
+  const b = $('#lPlay'); if (b) b.innerHTML = W.pv ? ic('stop') + ' Stop' : ic('play') + ' Play';
+}
+
+/* ---------------- render ---------------- */
+function mstHTML() {
+  const st = mlm.state();
+  if (!st.length) return `<span>No AI model loaded${W.caps ? ` · ${W.caps.webgpu ? 'WebGPU ready' + (W.caps.fp16 ? ' (fp16)' : '') : 'No WebGPU, using CPU'}` : ''}</span>`;
+  return st.map(s => `<span class="chipm ${s.status}"><i></i>${esc(MODELS[s.model] ? MODELS[s.model].label : s.kind)} · ${s.status === 'ready' ? (s.device === 'webgpu' ? 'GPU' : 'CPU') : s.status}${s.busy ? ' · working' : ''}<button data-unload="${s.kind}">Unload</button></span>`).join('');
+}
+function render() {
+  const n = L.cur, l = lab(n);
+  root.innerHTML = `<header class="labhd">
+    <div class="r"><button class="ib" id="lBack" aria-label="Back to DAW">${ic('back')}</button><h1>${LABS[n].title}</h1><button class="ib" id="lModels" aria-label="AI models and storage">${ic('chip')}</button></div>
+    <div class="ltab" role="tablist">${Object.entries(LABS).map(([k, v]) => `<button data-lab="${k}" class="${k === n ? 'on' : ''}" role="tab">${v.tab}</button>`).join('')}</div>
+    <div class="mst" id="mst">${mstHTML()}</div></header>
+  <main class="lbody" id="lbody">
+    ${n === 'musicgen' ? mgUI() : n === 'lyrics' ? lyUI() : whUI()}
+    ${wsUI(n)}
+    <div id="recSec">${recUI()}</div>
+    ${fxUI(n)}
+  </main>
+  <footer class="mvbar">
+    <label class="ck"><input type="checkbox" id="bake"${l.bake ? ' checked' : ''}> Bake FX</label>
+    <select id="target" aria-label="Destination track"><option value="new">New track</option><option value="selected"${l.target === 'selected' ? ' selected' : ''}>Selected track</option></select>
+    <button class="cta" id="moveDaw">${ic('move')} Move to DAW</button>
+  </footer>`;
+  requestAnimationFrame(() => { drawWave(); drawEq(); });
+  loop();
+}
+
+/* ---------------- AI actions ---------------- */
+function friendly(e) {
+  const m = String((e && e.message) || e), code = e && e.code;
+  if (code === 'net' || /fetch|network|Failed to load|NetworkError|load failed|import/i.test(m)) return 'Couldn’t download the AI engine or model — check your internet connection and try again. (It only needs to download once.)';
+  if (code === 'oom' || /out of memory|allocat|OOM/i.test(m)) return 'Ran out of memory. Try the smaller/compact option or a shorter length, and close other apps.';
+  if (code === 'crash') return 'The AI worker stopped unexpectedly (often low memory). Try again with the smaller option.';
+  return m.slice(0, 200);
+}
+function progressTo(prefix) {
+  return m => {
+    const bar = $('#' + prefix + 'Bar'), st = $('#' + prefix + 'Stat');
+    let txt = '', pct = null;
+    if (m.stage === 'download' && m.total) { pct = m.loaded / m.total * 100; txt = `Downloading model · ${mb(m.loaded)} / ${mb(m.total)} MB (one time only)`; }
+    else if (m.stage === 'loading') txt = `Loading model on ${m.device === 'webgpu' ? 'GPU' : 'CPU'}…`;
+    else if (m.stage === 'gen') { pct = m.step / m.total * 100; txt = `Generating · ${Math.round(pct)}%`; }
+    else if (m.stage === 'fallback') txt = m.message;
+    else if (m.stage === 'resample') txt = 'Preparing audio…';
+    else if (m.stage === 'transcribe') txt = `Transcribing ${m.seconds.toFixed(0)} s of audio…`;
+    if (txt) { W[prefix + 'Msg'] = txt; if (st) { st.textContent = txt; st.className = 'stat'; } }
+    if (bar && pct != null) bar.style.width = clamp(pct, 0, 100) + '%';
+  };
+}
+function setStat(prefix, txt, err) { W[prefix + 'Msg'] = txt; const s = $('#' + prefix + 'Stat'); if (s) { s.textContent = txt; s.className = 'stat' + (err ? ' err' : ''); } const b = $('#' + prefix + 'Bar'); if (b) b.style.width = err ? '0' : '100%'; }
+
+async function mgGenerate() {
+  const p = L.prefs, prompt = mgPromptFull();
+  if (!prompt) { toast('Describe the stem first'); return; }
+  const seed = p.mgRandSeed ? Math.floor(Math.random() * 1e9) : (parseInt(p.mgSeed, 10) || 0);
+  p.mgSeed = String(seed); persist();
+  W.busy.musicgen = true; render();
+  const pref = p.mgQ === 'auto' ? null : p.mgQ, onP = progressTo('mg');
+  const run = async pr => {
+    await mlm.ensure('musicgen', 'musicgen', pr, onP);
+    return mlm.call('musicgen', 'generate', { prompt, seconds: +p.mgSeconds, guidance: +p.mgGuid, temperature: +p.mgTemp, seed, pref: pr }, { onProgress: onP });
+  };
+  try {
+    let r;
+    try { r = await run(pref); }
+    catch (e) {
+      if ((e.code === 'nan' || e.code === 'oom' || e.code === 'crash') && pref !== 'wasm') {
+        setStat('mg', 'The GPU couldn’t finish — retrying with the compact CPU model (slower)…');
+        mlm.unload('musicgen');
+        r = await run('wasm');
+      } else throw e;
+    }
+    const b = new AudioBuffer({ length: r.audio.length, sampleRate: r.sr, numberOfChannels: 1 });
+    b.copyToChannel(r.audio, 0);
+    addTake('musicgen', b, 'Gen · ' + (p.mgPrompt || 'stem').slice(0, 26), { kind: 'gen', prompt, seed });
+    W.mgMsg = `Done on ${r.device === 'webgpu' ? 'GPU' : 'CPU'} · ${b.duration.toFixed(1)} s · seed ${seed}${r.interrupted ? ' · stopped early' : ''}`;
+  } catch (e) {
+    if (e.code !== 'unloaded') W.mgMsg = friendly(e);
+  } finally { W.busy.musicgen = false; if (L.cur === 'musicgen') render(); }
+}
+async function readRiff() {
+  const t = active('musicgen');
+  if (!t) { toast('Record or import a riff first'); return; }
+  const sr = t.buf.sampleRate, a = Math.floor(t.trimS * sr), z = Math.floor(t.trimE * sr), n = z - a, mono = new Float32Array(n);
+  for (let c = 0; c < t.buf.numberOfChannels; c++) { const d = t.buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[a + i] / t.buf.numberOfChannels; }
+  setStat('mg', 'Listening to your riff…');
+  const w = new Worker(new URL('../workers/analyze.worker.js', import.meta.url));
+  w.onmessage = e => {
+    w.terminate();
+    if (e.data.type === 'error') { setStat('mg', 'Could not read the riff.', true); return; }
+    W.riff = { key: e.data.key, bpm: e.data.bpm };
+    L.prefs.mgUseRiff = true; persist();
+    W.mgMsg = `Riff: ${e.data.key || 'key unclear'}${e.data.bpm ? ' · ~' + e.data.bpm + ' BPM' : ''}. It's now part of the prompt.`;
+    render();
+  };
+  w.postMessage({ id: 1, mono, sr }, [mono.buffer]);
+}
+function cleanLines(text, k) {
+  return text.split('\n').map(s => s.replace(/^\s*(?:\d+[.):]|[-*•]|line\s*\d+\s*[:.-])\s*/i, '').replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim())
+    .filter(s => s && !/^(here|sure|verse|chorus|lyrics)\b.*:$/i.test(s)).slice(0, k).map(s => s.slice(0, 90));
+}
+async function lyRun(kind) {
+  const Ly = EF.getLyrics(), filled = Ly.lines.map(s => s.trim()).filter(Boolean);
+  const sch = Ly.scheme === 'Free' ? 'no rhyme required' : `rhyme scheme ${Ly.scheme} by line position`;
+  const ctx = `Song: ${EF.key()}, ${EF.bpm()} BPM. ${Ly.vibe ? 'Topic/mood: ' + Ly.vibe + '. ' : ''}Use ${sch}. Keep lines singable, under 12 syllables.`;
+  let k, user;
+  if (kind === 'continue') {
+    const room = 4 - filled.length;
+    if (room <= 0) { setStat('ly', 'The booth holds 4 lines — remove one or use Rewrite.', true); return; }
+    k = filled.length ? Math.min(room, filled.length >= 2 ? room : 1) : Math.min(2, room);
+    user = `${ctx}\nExisting lines:\n${filled.join('\n') || '(none yet)'}\nWrite the next ${k} line${k > 1 ? 's' : ''} only.`;
+  } else if (kind === 'rhyme') {
+    if (filled.length < 2) { setStat('ly', 'Write at least two lines first.', true); return; }
+    k = 1;
+    user = `${ctx}\nLines:\n${filled.join('\n')}\nRewrite only the LAST line so it rhymes with its partner line in the scheme, same meaning, about ${sylLine(filled[filled.length - 1])} syllables. Reply with that one line.`;
+  } else {
+    if (!filled.length) { setStat('ly', 'Write a line first.', true); return; }
+    k = filled.length;
+    user = `${ctx}\nLines:\n${filled.join('\n')}\nRewrite these ${k} line${k > 1 ? 's' : ''} to be fresher and more vivid, same meaning and similar syllable counts. Reply with exactly ${k} line${k > 1 ? 's' : ''}.`;
+  }
+  const messages = [
+    { role: 'system', content: 'You are a songwriting assistant. Reply with lyric lines only: one per row, no numbering, no quotes, no titles, no explanations.' },
+    { role: 'user', content: user }
+  ];
+  W.busy.lyrics = true; W.lyOut = ''; render();
+  try {
+    const r = await llmRun({
+      messages, maxTokens: 40 * k + 20, maxLines: k, temperature: 0.85, pref: L.prefs.llm,
+      onProgress: progressTo('ly'),
+      onToken: m => { W.lyOut = m.text; const o = $('#lyOut'); if (o) { o.hidden = false; o.textContent = m.text; } setStat('ly', 'Writing…'); }
+    });
+    const out = cleanLines(r.text, k);
+    if (!out.length) throw new Error('No usable lines came back — try again.');
+    let lines;
+    if (kind === 'continue') lines = filled.concat(out);
+    else if (kind === 'rhyme') { lines = filled.slice(); lines[lines.length - 1] = out[0]; }
+    else lines = out;
+    EF.setLyrics(lines.slice(0, 4));
+    W.lyMsg = `Done on ${r.device === 'webgpu' ? 'GPU' : 'CPU'}.`; W.lyOut = '';
+  } catch (e) {
+    if (e.code !== 'unloaded') W.lyMsg = friendly(e);
+  } finally { W.busy.lyrics = false; if (L.cur === 'lyrics') render(); }
+}
+async function whRun() {
+  const t = active('whisper');
+  if (!t) return;
+  const key = L.prefs.wh, sr = t.buf.sampleRate, a = Math.floor(t.trimS * sr), z = Math.floor(t.trimE * sr);
+  const channels = []; for (let c = 0; c < t.buf.numberOfChannels; c++) channels.push(t.buf.getChannelData(c).slice(a, z));
+  W.busy.whisper = true; render();
+  const onP = progressTo('wh');
+  try {
+    await mlm.ensure('whisper', key, null, onP);
+    const r = await mlm.call('whisper', 'transcribe', { channels, sr }, { onProgress: onP, transfer: channels.map(c => c.buffer) });
+    snap('whisper');
+    t.markers = r.chunks.map(c => ({ t: c.start + t.trimS, end: c.end == null ? null : c.end + t.trimS, text: c.text }));
+    persist();
+    W.whMsg = r.chunks.length ? `Found ${r.chunks.length} line${r.chunks.length > 1 ? 's' : ''} on ${r.device === 'webgpu' ? 'GPU' : 'CPU'}. Edit them below.` : 'No words detected in this take.';
+  } catch (e) {
+    if (e.code !== 'unloaded') W.whMsg = friendly(e);
+  } finally { W.busy.whisper = false; if (L.cur === 'whisper') render(); }
+}
+
+/* ---------------- Move to DAW ---------------- */
+async function bounce(n, t, bake) {
+  const l = lab(n), f = JSON.parse(JSON.stringify(l.fx)), sr = 44100, dur = t.trimE - t.trimS;
+  const tail = bake ? Math.min(6, (f.reverb.on ? f.reverb.decay * 1.1 : 0) + (f.delay.on ? 1.5 : 0)) : 0;
+  const oc = new OfflineAudioContext(2, Math.max(1, Math.ceil((dur + tail) * sr)), sr);
+  const s = oc.createBufferSource(), g = oc.createGain();
+  s.buffer = t.buf; s.connect(g);
+  applyFades(g.gain, t, 0, t.trimS, dur);
+  let out = g;
+  if (bake) { const ch = buildChain(oc, f, () => EF.bpm()); g.connect(ch.input); out = ch.output; }
+  out.connect(oc.destination);
+  s.start(0, t.trimS, dur);
+  const b = await oc.startRendering();
+  truePeakLimit(b, bake && f.limiter.on ? f.limiter.ceiling : -0.3);
+  return b;
+}
+async function moveToDAW() {
+  const n = L.cur, l = lab(n), t = active(n);
+  if (n === 'lyrics' && !t) {
+    const lines = EF.getLyrics().lines.filter(s => s.trim());
+    if (!lines.length) { toast('Write some lyrics first'); return; }
+    const ok = EF.pinLyrics(lines);
+    toast(ok ? 'Lyrics pinned to the selected clip' : 'Lyrics saved to the song’s Co-Writer tab');
+    location.hash = '#/daw';
+    return;
+  }
+  if (!t) { toast('Record, import or generate a take first'); return; }
+  stopPlay();
+  const btn = $('#moveDaw'); if (btn) { btn.disabled = true; btn.textContent = 'Bouncing…'; }
+  try {
+    const b = await bounce(n, t, l.bake);
+    const markers = (t.markers || []).filter(m => m.t >= t.trimS && m.t < t.trimE).map(m => ({ t: m.t - t.trimS, text: m.text }));
+    const lyrics = n === 'lyrics' ? EF.getLyrics().lines.filter(s => s.trim()) : (n === 'whisper' && markers.length ? markers.slice(0, 4).map(m => m.text) : null);
+    const r = EF.addAudio({ buffer: b, name: t.name, markers, lyrics, target: l.target });
+    toast(`Moved to ${r.track}, bar ${r.bar}`);
+    location.hash = '#/daw';
+  } catch (e) {
+    toast('Bounce failed: ' + friendly(e));
+    if (btn) { btn.disabled = false; btn.innerHTML = ic('move') + ' Move to DAW'; }
+  }
+}
+
+/* ---------------- Models & storage sheet ---------------- */
+async function modelsSheet() {
+  const c = W.caps || await caps(), cm = await cachedModels();
+  let est = null; try { est = await navigator.storage.estimate(); } catch (e) { }
+  let persisted = false; try { persisted = await navigator.storage.persisted(); } catch (e) { }
+  const rows = Object.entries(MODELS).map(([k, m]) => {
+    const have = cm.files[m.id] > 0, bytes = cm.bytes[m.id];
+    return `<div class="li" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${m.label}</b><small>${m.note} · ${have ? (bytes ? mb(bytes) + ' MB saved' : 'saved on phone') : '≈' + (m.approx.gpu >= 1000 ? (m.approx.gpu / 1000).toFixed(1) + ' GB' : m.approx.gpu + ' MB') + ' download'}</small></div>${have ? `<button data-delm="${esc(m.id)}" style="width:auto;padding:0 12px">Delete</button>` : '<span class="hint">—</span>'}</div>`;
+  }).join('');
+  const ov = document.createElement('div');
+  ov.className = 'ov on'; ov.id = 'lov';
+  ov.innerHTML = `<div class="sh" role="dialog" aria-modal="true"><div class="shh"><h2>AI models</h2><button class="xb" data-close aria-label="Close">${ic('x')}</button></div>
+    <div class="card" style="margin-top:0"><p class="hint" style="margin:0">
+    WebGPU: <b>${c.webgpu ? 'yes' : 'no'}</b>${c.gpu ? ' (' + esc(c.gpu) + ')' : ''} · fp16 shaders: <b>${c.fp16 ? 'yes' : 'no'}</b><br>
+    CPU threads for AI: <b>${c.sab ? Math.min(4, c.threads) : '1'}</b>${c.sab ? '' : ' (GitHub Pages can’t enable multi-threading, so the CPU fallback runs single-threaded)'}<br>
+    Memory budget for loaded models: <b>${(mlm.budgetMB / 1024).toFixed(1)} GB</b> · least-recently-used models unload first</p></div>
+    <h3 class="h4">Loaded now</h3><div class="mst">${mstHTML()}</div>
+    <h3 class="h4">Downloaded to this phone</h3><div class="lst">${rows}</div>
+    <div class="card"><p class="hint" style="margin:0">Storage used: <b>${est ? mb(est.usage) + ' MB' : '?'}</b>${est && est.quota ? ' of ' + (est.quota / 1073741824).toFixed(1) + ' GB available' : ''}. ${persisted ? 'Downloads are protected from automatic cleanup.' : 'Chrome may clear downloads if the phone runs low on space.'}</p>
+    ${persisted ? '' : '<button id="persist" style="margin-top:8px">Keep downloads safe</button>'}</div></div>`;
+  root.appendChild(ov);
+}
+
+/* ---------------- frame loop (meters, playhead) ---------------- */
+const tbuf = new Float32Array(2048);
+function loop() {
+  if (W.raf) return;
+  const step = () => {
+    W.raf = 0;
+    if (root.hidden) return;
+    let again = false;
+    if (W.pv) { drawWave(); again = true; }
+    if (R.an) {
+      again = true;
+      R.an.getFloatTimeDomainData(tbuf);
+      let pk = 0; for (let i = 0; i < tbuf.length; i++) { const v = Math.abs(tbuf[i]); if (v > pk) pk = v; }
+      const lv = $('#rlvl'); if (lv) { lv.style.width = clamp((20 * Math.log10(pk + 1e-9) + 60) / 60, 0, 1) * 100 + '%'; lv.parentElement.classList.toggle('clip', pk >= 0.98); }
+      const cv = $('#rwave');
+      if (cv && cv.clientWidth) {
+        const dpr = devicePixelRatio || 1, Wd = cv.clientWidth, H = cv.clientHeight; cv.width = Wd * dpr; cv.height = H * dpr;
+        const g = cv.getContext('2d'); g.scale(dpr, dpr); g.fillStyle = R.on ? '#FF4D4D' : '#18E4A8';
+        if (R.on && R.peaks.length) {
+          const n = Math.floor(Wd), per = Math.max(1, Math.ceil(R.peaks.length / n));
+          for (let x = 0; x * per < R.peaks.length; x++) { let m = 0; for (let j = 0; j < per; j++) m = Math.max(m, R.peaks[x * per + j] || 0); const h = Math.max(1, m * (H - 6)); g.fillRect(x, (H - h) / 2, 1, h); }
+        } else {
+          g.strokeStyle = '#18E4A8'; g.lineWidth = 1.5; g.beginPath();
+          for (let x = 0; x < Wd; x++) { const v = tbuf[Math.floor(x / Wd * tbuf.length)]; const y = H / 2 - v * (H / 2 - 4); x ? g.lineTo(x, y) : g.moveTo(x, y); }
+          g.stroke();
+        }
+      }
+      const rt = $('#rTime'); if (rt && R.on) rt.textContent = fmtT(Math.max(0, EF.ctx().currentTime - R.t0));
+    }
+    const l = lab(L.cur);
+    if (l.chain && l.chain.comp) { const r = l.chain.reduction(), gm = $('#grm'), gv = $('#grv'); if (gm) gm.style.width = clamp(-r / 24, 0, 1) * 100 + '%'; if (gv) gv.textContent = r.toFixed(1) + ' dB'; again = true; }
+    if (again) W.raf = requestAnimationFrame(step);
+  };
+  W.raf = requestAnimationFrame(step);
+}
+
+/* ---------------- events ---------------- */
+root.addEventListener('click', async e => {
+  const b = e.target.closest('button,[data-close]');
+  if (!b) return;
+  const n = L.cur, l = lab(n), t = active(n), d = b.dataset;
+  if (d.fxon) { e.preventDefault(); l.fx[d.fxon].on = !l.fx[d.fxon].on; fxChanged(); render(); return; }
+  if (b.id === 'lBack') { location.hash = '#/daw'; return; }
+  if (d.lab) { location.hash = '#/lab/' + d.lab; return; }
+  if (b.id === 'lModels') { modelsSheet(); return; }
+  if (d.close != null && b.closest('#lov')) { $('#lov').remove(); return; }
+  if (d.unload) { mlm.unload(d.unload); const m = $('#mst'); if (m) m.innerHTML = mstHTML(); if ($('#lov')) { $('#lov').remove(); modelsSheet(); } return; }
+  if (d.delm) { await deleteModelCache(d.delm); toast('Deleted from this phone'); $('#lov').remove(); modelsSheet(); return; }
+  if (b.id === 'persist') { try { const ok = await navigator.storage.persist(); toast(ok ? 'Downloads are protected' : 'Chrome declined — it may allow it once the app is installed'); } catch (er) { } $('#lov').remove(); modelsSheet(); return; }
+  if (d.take) { stopPlay(); l.active = d.take; W.cursor = 0; persist(); render(); return; }
+  if (b.id === 'lPlay') { W.pv ? stopPlay() : play(); return; }
+  if (b.id === 'lLoop') { l.loop = !l.loop; persist(); if (W.pv) play(); render(); return; }
+  if (d.ed) { if (d.ed === 'delete' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.innerHTML = ic('trash'); } }, 2500); return; } edit(d.ed); return; }
+  if (b.id === 'lUndo') { swap(l.undo, l.redo); return; }
+  if (b.id === 'lRedo') { swap(l.redo, l.undo); return; }
+  if (b.id === 'rGo') { recStart(); return; }
+  if (b.id === 'rStop') { recStop(); return; }
+  if (b.id === 'rOff') { closeInput(); updRec(); return; }
+  if (b.id === 'moveDaw') { moveToDAW(); return; }
+  if (d.band != null) { W.band = +d.band; $$('[data-band]').forEach(x => x.classList.toggle('on', x === b)); $('#bandctl').innerHTML = bandCtl(l.fx); drawEq(); return; }
+  if (d.bandon != null) { const bd = l.fx.eq.bands[+d.bandon]; bd.on = !bd.on; fxChanged(true); return; }
+  if (d.amp) { l.fx.amp.model = d.amp; fxChanged(); render(); return; }
+  if (d.cab != null) { l.fx.amp.cab = !l.fx.amp.cab; fxChanged(); render(); return; }
+  if (d.div) { l.fx.delay.div = d.div; fxChanged(); render(); return; }
+  if (d.rv) { l.fx.reverb.preset = d.rv; fxChanged(); render(); return; }
+  // MusicGen
+  if (d.mgs) { L.prefs.mgPrompt = d.mgs; persist(); render(); return; }
+  if (b.id === 'mgGo') { mgGenerate(); return; }
+  if (b.id === 'mgStop') { mlm.cancel('musicgen'); setStat('mg', 'Stopping — keeping what was made so far…'); return; }
+  if (b.id === 'mgRiff') { readRiff(); return; }
+  // Lyrics
+  if (d.sch) { const Ly = EF.getLyrics(); EF.setLyrics(Ly.lines, d.sch); render(); return; }
+  if (d.ly) { lyRun(d.ly); return; }
+  if (b.id === 'lyStop') { mlm.cancel('llm'); return; }
+  if (b.id === 'lyAdd') { const Ly = EF.getLyrics(); if (Ly.lines.length < 4) { EF.setLyrics([...Ly.lines, '']); render(); } return; }
+  if (d.rml != null) { const ls = EF.getLyrics().lines.slice(); ls.splice(+d.rml, 1); EF.setLyrics(ls.length ? ls : ['']); render(); return; }
+  // Whisper
+  if (b.id === 'whGo') { whRun(); return; }
+  if (b.id === 'whAdd' && t) { snap(); (t.markers = t.markers || []).push({ t: W.cursor, text: 'New line' }); t.markers.sort((a, c) => a.t - c.t); persist(); render(); return; }
+  if (d.md != null && t) { snap(); t.markers.splice(+d.md, 1); persist(); render(); return; }
+  if (b.id === 'whCopy' && t) { EF.setLyrics(t.markers.slice(0, 4).map(m => m.text)); toast('Copied to the lyric booth'); return; }
+});
+root.addEventListener('input', e => {
+  const el = e.target, n = L.cur, l = lab(n), t = active(n), p = L.prefs;
+  if (el.dataset.fx) {
+    const path = el.dataset.fx, [min, max, , u, log] = FXP[path];
+    let v = +el.value; if (log) v = min * (max / min) ** (v / 1000);
+    if (path.startsWith('band.')) l.fx.eq.bands[W.band][path.slice(5)] = Math.round(v * 100) / 100;
+    else { const [m, k] = path.split('.'); l.fx[m][k] = v; }
+    el.nextElementSibling.textContent = fmt(v, u);
+    if (path === 'reverb.decay') { clearTimeout(W.rvT); W.rvT = setTimeout(() => fxChanged(), 180); persist(); }
+    else fxChanged();
+    return;
+  }
+  if (el.type === 'range' && ['mgSeconds', 'mgGuid', 'mgTemp'].includes(el.id)) {
+    p[el.id] = +el.value;
+    $('#' + el.id + 'O').textContent = el.id === 'mgSeconds' ? el.value + ' s' : (+el.value).toFixed(el.id === 'mgTemp' ? 2 : 1);
+    persist(); return;
+  }
+  if (el.id === 'mgPrompt') { p.mgPrompt = el.value; const f = $('#mgFull'); if (f) f.textContent = mgPromptFull() || '—'; persist(); return; }
+  if (el.id === 'mgSeed') { p.mgSeed = el.value.replace(/\D/g, ''); persist(); return; }
+  if (el.id === 'gainDb') { p.gainDb = +el.value; $('#gainDbO').textContent = fmt(p.gainDb, 'dB'); if (R.gain) R.gain.gain.setTargetAtTime(dbToGain(p.gainDb), EF.ctx().currentTime, 0.02); persist(); return; }
+  if ((el.id === 'fadeIn' || el.id === 'fadeOut') && t) { t[el.id] = +el.value; $('#' + el.id + 'O').textContent = el.value + ' ms'; drawWave(); persist(); return; }
+  if (el.dataset.l != null) { const ls = EF.getLyrics().lines.slice(); ls[+el.dataset.l] = el.value; EF.setLyrics(ls); el.nextElementSibling.firstElementChild.textContent = sylLine(el.value); return; }
+  if (el.id === 'lyVibe') { EF.setLyrics(EF.getLyrics().lines, null, el.value); return; }
+  if (el.dataset.mx != null && t) { t.markers[+el.dataset.mx].text = el.value; persist(); drawWave(); return; }
+});
+root.addEventListener('change', e => {
+  const el = e.target, n = L.cur, l = lab(n), t = active(n), p = L.prefs;
+  if (el.id === 'mgQ') { p.mgQ = el.value; mlm.unload('musicgen'); persist(); return; }
+  if (el.id === 'mgRandSeed') { p.mgRandSeed = el.checked; persist(); render(); return; }
+  if (el.id === 'mgInject') { p.mgInject = el.checked; persist(); const f = $('#mgFull'); if (f) f.textContent = mgPromptFull() || '—'; return; }
+  if (el.id === 'mgUseRiff') { p.mgUseRiff = el.checked; persist(); const f = $('#mgFull'); if (f) f.textContent = mgPromptFull() || '—'; return; }
+  if (el.id === 'llmSel') { p.llm = el.value; if (el.value === 'ministral') localStorage.removeItem('echoflow.ministralFailed'); mlm.unload('llm'); persist(); return; }
+  if (el.id === 'whSel') { p.wh = el.value; persist(); return; }
+  if (el.id === 'layer') { l.layer = el.value || null; persist(); if (W.pv) play(); return; }
+  if (el.id === 'monitor') { p.monitor = el.checked; persist(); if (el.checked && !R.stream) ensureInput().then(updRec).catch(er => recMsg('Microphone permission was blocked.', true)); else setMonitor(el.checked); return; }
+  if (el.id === 'countIn') { p.countIn = el.checked; persist(); return; }
+  if (el.id === 'clickOn') { p.click = el.checked; persist(); return; }
+  if (el.id === 'rIn') { p.input = el.value; persist(); closeInput(); ensureInput().then(updRec).catch(() => recMsg('Could not open that input.', true)); return; }
+  if (el.id === 'bake') { l.bake = el.checked; persist(); return; }
+  if (el.id === 'target') { l.target = el.value; persist(); return; }
+  if (el.id === 'labFile' && el.files[0]) { importFile(el.files[0]); el.value = ''; return; }
+  if (el.dataset.mt != null && t) { const v = parseT(el.value); if (v == null) { el.value = fmtT(t.markers[+el.dataset.mt].t); return; } snap(); t.markers[+el.dataset.mt].t = clamp(v, 0, t.buf.duration); t.markers.sort((a, c) => a.t - c.t); persist(); render(); return; }
+});
+root.addEventListener('pointerdown', e => {
+  if (e.target.id === 'lwave') waveDown(e);
+  else if (e.target.id === 'leq') eqDown(e);
+});
+root.addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('details.fxm'); if (d) { W.open[d.dataset.mod] = d.open; if (d.open && d.dataset.mod === 'eq') requestAnimationFrame(drawEq); } }, true);
+root.addEventListener('click', e => { if (e.target.id === 'lov') e.target.remove(); });
+addEventListener('resize', () => { if (!root.hidden) { drawWave(); drawEq(); } });
+
+/* ---------------- routing & lifecycle ---------------- */
+function route() {
+  const m = location.hash.match(/^#\/lab\/(\w+)/);
+  if (m && LABS[m[1]]) {
+    if (L.cur !== m[1]) { stopPlay(); if (R.on) recStop(); }
+    const prev = L.cur;
+    L.cur = m[1];
+    root.hidden = false; document.body.classList.add('inlab');
+    clearTimeout(W.idleT);
+    mlm.unloadExcept([LABS[L.cur].kind]); // free memory from other Labs' models
+    if (prev !== L.cur && R.monitorTo) setMonitor(L.prefs.monitor);
+    EF.pause();
+    persist(); render();
+  } else if (!root.hidden || document.body.classList.contains('inlab')) {
+    stopPlay(); if (R.on) recStop(); closeInput();
+    root.hidden = true; document.body.classList.remove('inlab');
+    clearTimeout(W.idleT);
+    W.idleT = setTimeout(() => mlm.unloadExcept([]), 120000); // auto-unload idle models after 2 minutes in the DAW
+  }
+}
+mlm.subscribe(() => { const m = $('#mst'); if (m) m.innerHTML = mstHTML(); });
+window.EFLabs = {
+  open(name, opts = {}) {
+    if (opts.prompt) { L.prefs.mgPrompt = opts.prompt; persist(); }
+    location.hash = '#/lab/' + name;
+  }
+};
+
+const style = document.createElement('style');
+style.textContent = `
+.labs{position:fixed;inset:0;z-index:35;background:var(--bg);display:flex;flex-direction:column}
+.labs[hidden]{display:none}
+.labhd{background:var(--s1);border-bottom:1px solid var(--hair);padding:8px 10px;display:grid;gap:7px;flex:none}
+.labhd .r{display:flex;align-items:center;gap:8px}
+.labhd h1{font-size:18px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ltab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--bg);border:1px solid var(--hair);border-radius:12px;padding:3px}
+.ltab button{min-height:38px;border:0;background:none;border-radius:9px;font-weight:600;font-size:13px;color:var(--dim)}
+.ltab button.on{background:var(--s3);color:var(--ink)}
+.mst{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--dim);align-items:center;min-height:20px}
+.chipm{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--hair);border-radius:999px;padding:2px 3px 2px 10px;background:var(--s2);color:var(--ink)}
+.chipm i{width:7px;height:7px;border-radius:50%;background:var(--dim)}.chipm.ready i{background:var(--mint);box-shadow:0 0 6px var(--mint)}.chipm.loading i{background:var(--solo)}.chipm.error i{background:var(--rec)}
+.chipm button{min-height:28px;padding:0 9px;font-size:11.5px;border-radius:999px}
+.lbody{flex:1;overflow:auto;padding:10px 10px 96px;overscroll-behavior:contain;max-width:760px;width:100%;margin:0 auto}
+.lbody>.card:first-child,.lbody>div>.card:first-child{margin-top:0}
+textarea.in{min-height:76px;padding:10px 12px;resize:vertical;line-height:1.4;font-family:inherit}
+.prog{height:6px;border-radius:3px;background:var(--bg);overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:0;background:var(--grad);transition:width .25s}
+.stat{font-size:13px;color:var(--dim);margin-top:6px;min-height:18px}.stat.err{color:var(--rec)}
+.note2{font-size:12.5px;color:var(--dim);margin:8px 0 0;line-height:1.45}
+.ck{display:flex;align-items:center;gap:8px;min-height:40px;font-size:14px;cursor:pointer}
+.ck input{width:20px;height:20px;accent-color:var(--acc)}
+.ckrow{display:flex;flex-wrap:wrap;gap:0 16px}
+.wave{width:100%;height:150px;border-radius:12px;background:var(--bg);border:1px solid var(--hair);touch-action:none;display:block}
+.einfo{margin-top:6px;font-variant-numeric:tabular-nums}
+.takes{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px;scrollbar-width:none}
+.labs .chips .chip{flex:none}
+.takes .chip{flex:none;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.tools2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tools2 button{min-height:42px;padding:0 11px;font-size:13px}
+.rwave{width:100%;height:84px;border-radius:12px;background:var(--bg);border:1px solid var(--hair);display:block;margin-top:6px}
+.lvl{height:8px;border-radius:4px;background:var(--bg);overflow:hidden;margin-top:6px}.lvl i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--mint),var(--solo) 80%,var(--rec))}
+.lvl.clip{box-shadow:0 0 0 2px var(--rec)}
+.recb{background:var(--rec);color:#fff;border:0;font-weight:700;min-width:140px}
+.recb.on{animation:recpulse 1s infinite}
+@keyframes recpulse{50%{box-shadow:0 0 0 6px rgba(255,77,77,.25)}}
+details.fxm{background:var(--bg);border:1px solid var(--hair);border-radius:14px;margin-top:8px}
+details.fxm summary{min-height:52px;display:flex;align-items:center;gap:10px;padding:0 12px;font-weight:600;cursor:pointer;list-style:none}
+details.fxm summary::-webkit-details-marker{display:none}
+details.fxm summary small{color:var(--dim);font-weight:400;margin-left:auto;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details.fxm>div{padding:0 12px 12px}
+.gr{height:8px;border-radius:4px;background:var(--s2);overflow:hidden;display:flex;justify-content:flex-end}.gr i{display:block;height:100%;width:0;background:var(--solo)}
+.mvbar{position:absolute;left:0;right:0;bottom:0;background:var(--s1);border-top:1px solid var(--hair);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center}
+.mvbar .cta{flex:1;min-height:50px;font-size:15px}
+.mvbar select{min-height:44px;font-size:14px}
+.lyrbox{white-space:pre-wrap;background:var(--bg);border:1px solid var(--hair);border-radius:12px;padding:10px 12px;min-height:50px;font-size:14px;margin-top:8px;-webkit-user-select:text;user-select:text}
+.mrow{display:grid;grid-template-columns:78px minmax(0,1fr) 36px;gap:6px;align-items:center;margin-bottom:6px}
+.mrow .in{min-height:40px;font-size:15px}
+.h4{font:600 14px Inter,sans-serif;color:var(--dim);margin:14px 0 6px}
+#lov .sh{max-width:560px}
+`;
+document.head.appendChild(style);
+root.classList.add('labs');
+
+caps().then(c => { W.caps = c; if (!root.hidden) render(); });
+restore().then(() => { addEventListener('hashchange', route); route(); });

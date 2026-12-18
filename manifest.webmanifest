@@ -1,0 +1,16 @@
+{
+  "name": "EchoFlow DAW",
+  "short_name": "EchoFlow",
+  "description": "Mobile music studio with on-device AI labs: MusicGen, lyric writing and Whisper transcription.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F111A",
+  "theme_color": "#161925",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

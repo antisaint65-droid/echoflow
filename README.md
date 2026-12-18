@@ -1,0 +1,33 @@
+# EchoFlow DAW
+
+A mobile-first music studio that runs entirely in the browser, with on-device AI.
+
+**Open it:** https://antisaint65-droid.github.io/echoflow/ (Chrome on Android works best; tap ⋮ → *Add to Home screen* to install it like an app).
+
+## What's inside
+
+- **DAW** — multi-track timeline (audio, drums, MIDI synth), piano roll, step sequencer, touch keyboard and drum pads, mixer, parametric EQ and effects, undo/redo, projects, WAV export.
+- **AI Labs** — each model has its own page. Models download once from Hugging Face, are cached on the device, and run locally in Web Workers (no server):
+  - **MusicGen Audio Lab** — `Xenova/musicgen-small`. WebGPU fp16, with WASM q8 fallback. 4–12 s stems, guidance, temperature, seed, tempo/key injection, and "match my riff" (reads key and tempo from a recorded take).
+  - **Mistral Lyric Lab** — `mistralai/Ministral-3-3B-Instruct-2512-ONNX` (WebGPU, q4f16 decoder), with automatic fallback to `onnx-community/Qwen2.5-0.5B-Instruct`. 1–4 line guardrails, AABB/ABAB/ABCB/Free rhyme schemes, syllable counts, Continue/Rhyme/Rewrite.
+  - **Whisper Transcription Lab** — `Xenova/whisper-tiny.en` or `onnx-community/whisper-base`. 16 kHz mono, chunked, with timestamps that become lyric markers on the timeline.
+- **Every Lab** has live recording (mic or a guitar through a USB-C interface: input gain, monitoring, count-in, click, live waveform), clip editing (trim, split, crop, fades, normalize, undo/redo, loop), a studio FX rack (EQ with cuts/shelves/bell, compressor with gain-reduction meter, amp & cab, ping-pong delay with damping, Hall/Plate/Room/Shimmer reverb, limiter with true-peak check) and **Move to DAW**.
+- **Arrangement assistant** in the DAW's AI Co-Writer tab: the lyric model reads your tracks and suggests a song layout.
+
+## How it's built
+
+Plain HTML, CSS and ES modules — no build step. `@huggingface/transformers` 3.8.1 is loaded from jsDelivr.
+
+```
+index.html            DAW (timeline, editors, mixer) + bridge for the Labs (window.EF)
+js/labs.js            Lab pages: recorder, editor, FX rack UI, AI panels, Move to DAW
+js/fx.js              FX chain used live and for offline bounces
+js/models.js          Model registry, capability detection, ModelLifecycleManager (LRU unload under a memory budget)
+js/db.js              EchoFlowCacheDB (IndexedDB): recorded audio and the model download manifest
+workers/*.worker.js   One dedicated worker per model, plus a riff analyzer
+sw.js                 Offline app shell
+```
+
+Notes:
+- GitHub Pages can't send the cross-origin isolation headers needed for multi-threaded WASM, so the CPU fallback runs single-threaded. WebGPU is unaffected.
+- MusicGen Small can't take audio as input; "match my riff" works by putting the detected key and tempo into the prompt.
