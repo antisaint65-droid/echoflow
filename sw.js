@@ -1,6 +1,6 @@
 // EchoFlow service worker: keeps the app shell and the AI runtime available offline.
 // AI model weights are cached separately by transformers.js in the "transformers-cache" Cache.
-const VERSION = 'echoflow-v1';
+const VERSION = 'echoflow-v2';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './js/db.js', './js/models.js', './js/fx.js', './js/labs.js',

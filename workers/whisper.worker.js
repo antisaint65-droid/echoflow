@@ -4,7 +4,7 @@ import { T, hasGPU, tracker, fail } from './common.js';
 
 const CONF = {
   whisperTiny: { id: 'Xenova/whisper-tiny.en', gpu: { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'fp32' } }, wasm: { device: 'wasm', dtype: 'q8' } },
-  whisperBase: { id: 'onnx-community/whisper-base', gpu: { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' } }, wasm: { device: 'wasm', dtype: 'q8' } }
+  whisperBase: { id: 'Xenova/whisper-base', gpu: { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' } }, wasm: { device: 'wasm', dtype: 'q8' } }
 };
 let pipe = null, key = null, device = null;
 

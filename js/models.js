@@ -8,7 +8,7 @@ export const MODELS = {
   ministral: { id: 'mistralai/Ministral-3-3B-Instruct-2512-ONNX', label: 'Ministral 3 · 3B', kind: 'llm', approx: { gpu: 3000 }, gpuOnly: true, note: 'Best lyrics and arrangement tips (WebGPU only)' },
   qwen: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', label: 'Qwen2.5 · 0.5B Lite', kind: 'llm', approx: { gpu: 500, wasm: 520 }, note: 'Small fallback for low memory' },
   whisperTiny: { id: 'Xenova/whisper-tiny.en', label: 'Whisper tiny.en', kind: 'whisper', approx: { gpu: 160, wasm: 45 }, note: 'Fast English transcription' },
-  whisperBase: { id: 'onnx-community/whisper-base', label: 'Whisper base', kind: 'whisper', approx: { gpu: 220, wasm: 80 }, note: 'More accurate, multilingual' }
+  whisperBase: { id: 'Xenova/whisper-base', label: 'Whisper base', kind: 'whisper', approx: { gpu: 220, wasm: 80 }, note: 'More accurate, multilingual' }
 };
 
 let capsP = null;
