@@ -2,7 +2,7 @@
 
 A mobile-first music studio that runs entirely in the browser, with on-device AI.
 
-**Open it:** https://antisaint65-droid.github.io/echoflow/ (Chrome on Android works best; tap ⋮ → *Add to Home screen* to install it like an app).
+**Open it:** https://antisaint65-droid.github.io/echoflow/ (GitHub Pages must use *Source: GitHub Actions*) (Chrome on Android works best; tap ⋮ → *Add to Home screen* to install it like an app).
 
 ## What's inside
 
@@ -14,12 +14,20 @@ A mobile-first music studio that runs entirely in the browser, with on-device AI
 - **Every Lab** has live recording (mic or a guitar through a USB-C interface: input gain, monitoring, count-in, click, live waveform), clip editing (trim, split, crop, fades, normalize, undo/redo, loop), a studio FX rack (EQ with cuts/shelves/bell, compressor with gain-reduction meter, amp & cab, ping-pong delay with damping, Hall/Plate/Room/Shimmer reverb, limiter with true-peak check) and **Move to DAW**.
 - **Arrangement assistant** in the DAW's AI Co-Writer tab: the lyric model reads your tracks and suggests a song layout.
 
+## Security
+
+See [SECURITY.md](SECURITY.md). Short version: models run only in sandboxed workers, can't touch your data or the network except approved, version-pinned model downloads, and every download/delete needs your approval. You can run a live self-test under *Settings → Security & privacy*.
+
 ## How it's built
 
-Plain HTML, CSS and ES modules — no build step. `@huggingface/transformers` 3.8.1 is loaded from jsDelivr.
+Plain HTML, CSS and ES modules. The only build step (GitHub Actions) installs `@huggingface/transformers` 3.8.1 with verified registry signatures and bundles it into `/vendor`, so the live site loads no third-party scripts.
 
 ```
-index.html            DAW (timeline, editors, mixer) + bridge for the Labs (window.EF)
+index.html            Page shell with a strict Content Security Policy
+js/daw.js             DAW (timeline, editors, mixer, projects) + bridge for the Labs (window.EF)
+js/security.js        Audit log, authorization prompts, settings, self-test
+workers/guard.js      Deny-by-default network gateway for AI workers
+scripts/build.mjs     Verified build: vendors the inference engine, writes integrity.json
 js/labs.js            Lab pages: recorder, editor, FX rack UI, AI panels, Move to DAW
 js/fx.js              FX chain used live and for offline bounces
 js/models.js          Model registry, capability detection, ModelLifecycleManager (LRU unload under a memory budget)

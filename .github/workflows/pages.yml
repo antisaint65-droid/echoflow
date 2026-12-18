@@ -1,0 +1,53 @@
+name: Verified build and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned dependencies (install scripts disabled)
+        run: npm install --ignore-scripts --no-fund
+      - name: Verify npm registry signatures and provenance
+        run: npm audit signatures
+      - name: Fail on critical known vulnerabilities
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Report high-severity vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+      - name: Build site and vendor the inference engine
+        run: node scripts/build.mjs
+      - name: Software bill of materials (CycloneDX)
+        run: npm sbom --sbom-format cyclonedx --omit dev > _site/sbom.cdx.json
+      - name: Keep the resolved lockfile with the build
+        run: cp package-lock.json _site/package-lock.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
