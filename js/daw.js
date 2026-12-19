@@ -1805,8 +1805,16 @@ function start(d){
   renderPanelShell();renderAll();ensureBuffers();renderMark();renderFullBtn();
   addEventListener('pointerdown',()=>{if(S)initAudio()},{once:true});
   // Keep asking on each real tap until Android grants full screen (a scroll/swipe doesn't count as a tap); ask again after returning from another app.
-  let fullBusy=false;const tryFull=()=>{if(fullBusy||ui.fullOff||ui.autoFull===false||isFull())return;fullBusy=true;goFull().finally(()=>{fullBusy=false})};
-  addEventListener('click',tryFull,true);addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')tryFull()},true);addEventListener('keydown',tryFull,true);
+  // Auto full screen asks ONCE per visit, on a real tap away from the screen edges.
+  // If Android leaves full screen (you swiped for the system bars), the app does NOT grab it back:
+  // the bars stay so you can press Home or Back. It re-arms only when you come back to the app, or tap the lock button.
+  let fullArmed=true,fullBusy=false;
+  const tryFull=e=>{if(!fullArmed||fullBusy||ui.fullOff||ui.autoFull===false||isFull())return;
+    if(e&&e.clientX!=null){const m=36;if(e.clientX<m||e.clientX>innerWidth-m||e.clientY<m||e.clientY>innerHeight-m)return}
+    fullBusy=true;goFull().finally(()=>{fullBusy=false;if(isFull())fullArmed=false})};
+  addEventListener('click',tryFull,true);
+  document.addEventListener('fullscreenchange',()=>{if(!isFull())fullArmed=false});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)fullArmed=true});
   document.addEventListener('fullscreenchange',()=>{renderFullBtn();afterResize()});
   applySide();if(screen.orientation)screen.orientation.addEventListener('change',()=>{applySide();afterResize()});addEventListener('orientationchange',applySide);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ctx&&ctx.state!=='running')ctx.resume()});
