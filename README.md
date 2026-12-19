@@ -25,7 +25,7 @@ A mobile-first music studio that runs entirely in the browser, with on-device AI
 
 ## Look & fonts
 
-The UI follows the SonoGraph matte-black hardware design tokens (matte chassis, warm glowing rotary rings, backlit pads, vertical-bar waveforms, arc VU meter). Section titles use **Array** (Indian Type Foundry, ITF Free Font License, self-hosted as permitted) and everything else uses **Red Hat Display** (SIL Open Font License). License texts are in `fonts/`. The AI Labs switch to portrait.
+The UI follows the SonoGraph matte-black hardware design tokens (matte chassis, warm glowing rotary rings, backlit pads, vertical-bar waveforms, arc VU meter). All text uses **Red Hat Display** (SIL Open Font License); section titles use a heavy, wide-tracked, line-sliced style of it. License texts are in `fonts/`. The AI Labs switch to portrait.
 
 ## Plugins
 

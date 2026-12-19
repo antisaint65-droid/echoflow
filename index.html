@@ -464,12 +464,10 @@ body.light .kd::before{background:radial-gradient(circle at 50% 30%,#fff,#d7dbe6
 <style id="theme">
 /* ===== SonoGraph matte-black hardware theme (from sonograph-daw-ui-tokens.json) =====
    Matte, low-contrast chassis so the warm glowing rings and lit pads are the focal points.
-   Fonts: Array for section titles, Red Hat Display for everything else. */
+   Fonts: Red Hat Display everywhere (SIL OFL). Section titles use a heavy, wide-tracked cut with a
+   horizontal line-slice so they read as display titles without a separate font file. */
 @font-face{font-family:'Red Hat Display';src:url(fonts/RedHatDisplay-Variable.woff2) format('woff2');font-weight:300 900;font-style:normal;font-display:swap}
 @font-face{font-family:'Red Hat Display';src:url(fonts/RedHatDisplay-VariableItalic.woff2) format('woff2');font-weight:300 900;font-style:italic;font-display:swap}
-@font-face{font-family:'Array';src:url(fonts/Array-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'Array';src:url(fonts/Array-Semibold.woff2) format('woff2');font-weight:600;font-display:swap}
-@font-face{font-family:'Array';src:url(fonts/Array-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
 :root{color-scheme:dark;
  --peg:#050608;--pegHole:#010102;--chassis:#0B0D11;--chassisIn:#101318;--well:#08090C;--badge:#14181F;--cap:#111419;--padOff:#0E1014;
  --bezel:#232832;--hairC:#1C212A;--gridC:#1A1E26;
@@ -478,13 +476,14 @@ body.light .kd::before{background:radial-gradient(circle at 50% 30%,#fff,#d7dbe6
  --bg:var(--peg);--cv:var(--well);--s1:var(--chassis);--s2:var(--chassisIn);--s3:var(--badge);--hair:var(--hairC);--ink:var(--txt);--dim:var(--lbl);--off:var(--mut);
  --acc:var(--ringWarm);--acc2:var(--ringCore);--grad:var(--ringWarm);--rec:var(--vuRed);--solo:#D9A96C;--amber:#D9A96C;--mint:#D9A96C;--blue:#3E6B89;--ok:#D9A96C;--warn:#E7B472;
  --rad:12px;--well-r:10px;--pad-r:6px;--cut:14px;
- --title:'Array','Red Hat Display',sans-serif;--ui:'Red Hat Display',system-ui,sans-serif}
+ --title:'Red Hat Display',system-ui,sans-serif;--ui:'Red Hat Display',system-ui,sans-serif}
 body.light{--bg:#E9E6E0;--cv:#F3F1EC;--s1:#F7F5F1;--s2:#EEEAE3;--s3:#E2DDD4;--hair:#D3CDC2;--ink:#1D1B18;--dim:#6E6A63;--off:#A8A298;--acc:#A9773B;--acc2:#7A5326}
 html,body{background:var(--peg)}
 body{font-family:var(--ui);font-variant-numeric:tabular-nums;letter-spacing:.01em;color:var(--txt)}
 button,select,input,textarea{font-family:var(--ui)}
-/* section titles in Array */
-h1,h2,h3,.phd b,.shh h2,.card h3,.fstep,.kgrp h4,.hubh,.fhd b,.labhd h1,.sec,.pkg h5,.fmh b,.rotate h2,.ttl,.fbar b,.h4{font-family:var(--title)!important;font-weight:600;letter-spacing:.04em}
+/* section titles: heavy wide Red Hat Display with a line-sliced face */
+h1,h2,h3,.phd b,.shh h2,.card h3,.fstep,.kgrp h4,.hubh,.fhd b,.labhd h1,.sec,.pkg h5,.fmh b,.rotate h2,.ttl,.fbar b,.h4{font-family:var(--title)!important;font-weight:800;letter-spacing:.07em}
+h1,h2,h3,.phd b,.shh h2,.card h3,.kgrp h4,.hubh,.fhd b,.labhd h1,.pkg h5,.fmh b,.rotate h2{background-image:repeating-linear-gradient(180deg,currentColor 0 .13em,transparent .13em .175em);background-position:0 .06em;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;padding-bottom:.04em}
 .card h3,.fstep,.kgrp h4,.hubh,.phd b,.shh h2{text-transform:uppercase}
 output,.time,.pill input,.db,.pv,.syl,.eqr,.kn output,[data-grv],.bn,.tnum{font-variant-numeric:tabular-nums}
 .hint{color:var(--lbl)}
