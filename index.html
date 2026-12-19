@@ -86,6 +86,21 @@ body{font-size:14px}
 .etab.B{bottom:0;left:50%;width:80px;height:15px;margin-left:-40px;border-radius:12px 12px 0 0}
 .main.lopen .etab.L,.main.ropen .etab.R,body.mixup .etab.B{opacity:0;pointer-events:none}
 .swiping{transition:none!important}
+/* both side bars live on one side: the side away from Android's navigation bar */
+.main.side-r .ldr{left:auto;right:0;flex-direction:row-reverse;transform:translateX(calc(100% + 12px));box-shadow:-1px 0 0 var(--hair),-12px 0 32px rgba(0,0,0,.45)}
+.main.side-r.lopen .ldr{transform:none}
+.main.side-r .rail.L{border-right:0;border-left:1px solid var(--hair)}
+.main.side-r .panel{border-right:0;border-left:1px solid var(--hair)}
+.main.side-r .pgrip{right:auto;left:-7px}
+.main.side-r .rail.L button.on::before{left:auto;right:-3px}
+.main.side-l .rail.R{right:auto;left:0;transform:translateX(calc(-100% - 12px));border-left:0;border-right:1px solid var(--hair);box-shadow:1px 0 0 var(--hair),12px 0 32px rgba(0,0,0,.45)}
+.main.side-l.ropen .rail.R{transform:none}
+.main.side-l .rail.R button.on::before{right:auto;left:-3px}
+.main.side-r .etab.L,.main.side-r .etab.R{left:auto;right:0;border-radius:10px 0 0 10px;border-right:0;border-left:1px solid var(--hair)}
+.main.side-l .etab.L,.main.side-l .etab.R{right:auto;left:0;border-radius:0 10px 10px 0;border-left:0;border-right:1px solid var(--hair)}
+.main .etab.L{top:34%}.main .etab.R{top:62%}
+.etab.L,.etab.R{width:22px!important;height:58px!important}.etab.L .i,.etab.R .i{width:15px;height:15px}
+html,body{background:#121418}
 .scrim{position:absolute;inset:0;z-index:15;background:rgba(8,10,13,.55);opacity:0;pointer-events:none;transition:opacity .22s}
 .main.lopen .scrim,.main.ropen .scrim{opacity:1;pointer-events:auto;touch-action:none}
 .main.pulling .scrim{pointer-events:auto}

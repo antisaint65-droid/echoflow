@@ -66,6 +66,7 @@ const ICON={
  focus:'<circle cx="12" cy="12" r="3"/><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>',
  mark:'<path d="M5 4v16M19 4v16"/><path d="M9 9l-3 3 3 3M15 9l3 3-3 3"/>',shrink:'<path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/>',
  pen:'<path d="M15 4l5 5L9 20H4v-5z"/><path d="M13 6l5 5"/>',check:'<path d="M5 12.5l4.5 4.5L19 7"/>',paste:'<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2M9 12h6M9 16h4"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
  pin:'<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>'
 };
 const ic=(n,s='')=>`<svg class="i" ${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -231,7 +232,7 @@ function loadStore(){
   if(ui.lv!==2){ui.lv=2;ui.rowh=52;ui.pw=0}ui.lOpen=false;ui.rOpen=false;ui.dOpen=false;
   ui.ppb=clamp(+ui.ppb||26,3,170);ui.rowh=clamp(+ui.rowh||52,40,150);if(!['inst','midi','fx','lyr','plug'].includes(ui.d))ui.d='inst';
 }
-function saveUI(){try{localStorage.setItem(UIK,JSON.stringify({theme:ui.theme,aiOpen:ui.aiOpen,oct:ui.oct,ppb:ui.ppb,rowh:ui.rowh,d:ui.d,dOpen:ui.dOpen,pw:ui.pw,holdMs:ui.holdMs,penHover:ui.penHover,autoFull:ui.autoFull,gest:ui.gest,lv:ui.lv,fmPos:ui.fmPos,ptab:ui.ptab}))}catch(e){}}
+function saveUI(){try{localStorage.setItem(UIK,JSON.stringify({theme:ui.theme,aiOpen:ui.aiOpen,oct:ui.oct,ppb:ui.ppb,rowh:ui.rowh,d:ui.d,dOpen:ui.dOpen,pw:ui.pw,holdMs:ui.holdMs,penHover:ui.penHover,autoFull:ui.autoFull,gest:ui.gest,lv:ui.lv,side:ui.side,fmPos:ui.fmPos,ptab:ui.ptab}))}catch(e){}}
 function saveNow(){S.updated=Date.now();store.list[S.id]=S;store.current=S.id;try{localStorage.setItem(STORE,JSON.stringify(store))}catch(e){toast('Phone storage is full — delete an old project')}}
 let saveT=0,hist=[],hi=-1;
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{pushHist();saveNow()},350)}
@@ -485,7 +486,7 @@ function initTop(){
   $('#bLoop').onclick=()=>{S.loop=!S.loop;renderTransport();if(playing)relocate(curPos());save()};
   $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
   $('#bMark').onclick=()=>{ui.mark=!ui.mark;renderMark();if(ui.mark)toast('Drag across the timeline to mark a section')};
-  $('#bFull').onclick=()=>{if(isFull()){ui.fullOff=true;exitFull()}else{ui.fullOff=false;goFull()}};
+  $('#bFull').onclick=()=>{if(isFull()){ui.fullOff=true;try{screen.orientation.unlock()}catch(e){}exitFull();toast('Full screen unlocked')}else{ui.fullOff=false;goFull().then(()=>{if(isFull())toast('Full screen locked in this direction')})}};
   $('#projBtn').onclick=()=>openSheet('project');
   $('#aiPill').onclick=()=>{location.hash='#/lab/musicgen'};
   $('#bpm').addEventListener('change',e=>setBpm(+e.target.value));
@@ -999,7 +1000,8 @@ function openSheet(kind,arg){
     h=shHead('Settings')+`<label class="sl"><span>Master</span><input type="range" id="sMaster" min="0" max="1" step="0.01" value="${S.master}"><output>${Math.round(S.master*100)}%</output></label>
      <label class="sl"><span>Snap</span><select id="sSnap">${[[4,'1 bar'],[1,'1/4 beat'],[.5,'1/8'],[.25,'1/16'],[0,'Off']].map(([v,l])=>`<option value="${v}"${S.snap===v?' selected':''}>${l}</option>`).join('')}</select><output></output></label>
      <div class="brow"><button id="sMetro" class="${S.metro?'tg on':''}">${ic('metro')} Metronome ${S.metro?'on':'off'}</button><button id="sMix">${ic('sliders')} Mixer</button><button id="sGest">${ic('pen')} S Pen &amp; gestures</button><button id="sSec">Security &amp; privacy</button></div>
-     <div class="card"><h3>Screen</h3><div class="brow" style="margin-top:6px"><button id="sFull">${ic(isFull()?'shrink':'expand')} ${isFull()?'Exit full screen':'Full screen now'}</button><button id="sAuto" class="${ui.autoFull!==false?'tg on':''}">Auto full screen ${ui.autoFull!==false?'on':'off'}</button></div><p class="hint">For a true app feel: Chrome menu → Add to Home screen. It opens full screen in landscape every time.</p></div>
+     <div class="card"><h3>Screen</h3><div class="brow" style="margin-top:6px"><button id="sFull">${ic(isFull()?'shrink':'expand')} ${isFull()?'Exit full screen':'Full screen now'}</button><button id="sAuto" class="${ui.autoFull!==false?'tg on':''}">Auto full screen ${ui.autoFull!==false?'on':'off'}</button></div>
+     <div class="fstep" style="margin-top:10px">Side bars</div><div class="seg">${[['auto','Auto · away from Android bar'],['left','Left'],['right','Right']].map(([v,l])=>`<button data-side="${v}" class="${(ui.side||'auto')===v?'on':''}">${l}</button>`).join('')}</div><p class="hint">For a true app feel: Chrome menu → Add to Home screen. It opens full screen in landscape every time.</p></div>
      <div class="card"><h3>Tips</h3><p class="hint">Pinch sideways to zoom time; pinch up/down to make tracks taller. Tap Fit for the whole song. Drag the strip under the timeline to move around.<br>Hold anything (clip, section, empty lane, track name, ruler) for its menu — drag the menu's top bar to park it, × closes it.<br>Mark (top bar) then drag to mark a section, or drag across the ruler with the S Pen. Hold a section → Focus to work on it alone; Done puts it back.<br>Double-tap a clip to edit, triple-tap to duplicate (change these in S Pen &amp; gestures).</p></div>`;
   }else if(kind==='gest'){
     h=shHead('S Pen & gestures')+`<p class="hint" style="margin-top:0">Quick edits by tapping. Holding anything always opens its menu.</p>
@@ -1080,6 +1082,7 @@ function initSheets(){
     if(x.id==='sMetro'){S.metro=!S.metro;renderTransport();openSheet('settings');save();return}
     if(x.id==='sGest')return openSheet('gest');
     if(x.id==='sFull'){if(isFull())exitFull();else goFull();setTimeout(()=>{if(ui.sheet==='settings')openSheet('settings')},400);return}
+    if(x.dataset.side){ui.side=x.dataset.side;saveUI();applySide();openSheet('settings');return}
     if(x.id==='sAuto'){ui.autoFull=ui.autoFull===false;saveUI();openSheet('settings');return}
     if(x.dataset.hold){ui.holdMs=+x.dataset.hold;saveUI();openSheet('gest');return}
     if(x.id==='gHover'){ui.penHover=ui.penHover===false;saveUI();openSheet('gest');return}
@@ -1158,10 +1161,17 @@ const pages=[['inst','keys','Instrument'],['midi','midi','MIDI'],['fx','sliders'
 /* ---------- full screen & orientation ---------- */
 const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const standalone=()=>matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-async function goFull(){try{const el=document.documentElement;if(el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}catch(e){}
-  try{if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){} renderFullBtn()}
+async function goFull(){try{const el=document.documentElement;if(!isFull()){if(el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}}catch(e){}
+  // pin whichever landscape direction the phone is in now, so Android never flips or re-lays out the app
+  try{if(screen.orientation&&screen.orientation.lock){const t=screen.orientation.type||'';await screen.orientation.lock(t.startsWith('landscape')?t:'landscape')}}catch(e){}
+  renderFullBtn();applySide()}
 function exitFull(){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}
-function renderFullBtn(){const b=$('#bFull');if(!b)return;b.innerHTML=ic(isFull()?'shrink':'expand');b.setAttribute('aria-label',isFull()?'Exit full screen':'Full screen');b.hidden=standalone()&&!isFull()?false:false}
+function renderFullBtn(){const b=$('#bFull');if(!b)return;const on=isFull();b.innerHTML=ic(on?'lock':'expand');b.classList.toggle('on',on);b.setAttribute('aria-label',on?'Full screen locked. Tap to unlock':'Lock full screen in landscape')}
+// Side bars go on the side away from Android's navigation bar. In landscape the nav bar sits at the phone's bottom edge:
+// landscape-primary (top of phone to the left) puts it on the right; landscape-secondary puts it on the left.
+function sideNow(){if(ui.side==='left'||ui.side==='right')return ui.side[0];const t=(screen.orientation&&screen.orientation.type)||'',a=typeof window.orientation==='number'?window.orientation:null;
+  if(t==='landscape-primary'||a===90)return'l';if(t==='landscape-secondary'||a===-90)return'r';return'r'}
+function applySide(){const m=$('#main');if(!m)return;const sd=sideNow();if(m.dataset.side===sd)return;m.classList.remove('side-l','side-r');m.classList.add('side-'+sd);m.dataset.side=sd}
 
 /* ---------- rails & panel ---------- */
 function renderRails(){
@@ -1177,11 +1187,11 @@ function initRails(){
   $('#dtabs').addEventListener('click',e=>{const x=e.target.closest('[data-d]');if(!x)return;if(ui.dOpen&&ui.d===x.dataset.d){ui.dOpen=false;renderPanelShell();renderRails();saveUI();return}setDrawer(x.dataset.d)});
   $('#dClose').onclick=closeL;
   const chev=d=>`<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
-  $('#tabL').innerHTML=chev('M9 6l6 6-6 6');$('#tabR').innerHTML=chev('M15 6l-6 6 6 6');$('#tabB').innerHTML=chev('M6 15l6-6 6 6');
-  pullTab($('#tabL'),()=>$('#ldr'),'right',()=>{ui.lOpen=true;ui.dOpen=false;ui.rOpen=false;renderPanelShell();renderRails()});
-  pullTab($('#tabR'),()=>$('#rrail'),'left',()=>{ui.rOpen=true;ui.lOpen=false;ui.dOpen=false;renderPanelShell();renderRails()});
+  $('#tabL').innerHTML=ic('keys');$('#tabR').innerHTML=ic('gear');$('#tabB').innerHTML=chev('M6 15l6-6 6 6');
+  pullTab($('#tabL'),()=>$('#ldr'),()=>sideNow()==='l'?'right':'left',()=>{ui.lOpen=true;ui.dOpen=false;ui.rOpen=false;renderPanelShell();renderRails()});
+  pullTab($('#tabR'),()=>$('#rrail'),()=>sideNow()==='l'?'right':'left',()=>{ui.rOpen=true;ui.lOpen=false;ui.dOpen=false;renderPanelShell();renderRails()});
   pullTab($('#tabB'),()=>$('#sh'),'up',()=>openSheet('mixer'));
-  swipeClose($('#ldr'),()=>'left',closeL);swipeClose($('#rrail'),()=>'right',closeR);
+  swipeClose($('#ldr'),()=>sideNow()==='l'?'left':'right',closeL);swipeClose($('#rrail'),()=>sideNow()==='l'?'left':'right',closeR);
   swipeClose($('#sh'),()=>ui.sheet==='mixer'?'down':ui.sheet==='hub'?null:'right',()=>closeSheet());
   // the shield keeps the work area still while a bar is out; tapping it puts the bar away
   $('#scrim').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(ui.rOpen)closeR();if(ui.lOpen)closeL()});
@@ -1192,7 +1202,7 @@ function initRails(){
     if(ui.sheet===k){closeSheet();return}
     openSheet(k);renderRails()});
   $('#grab').addEventListener('pointerdown',e=>{e.preventDefault();const p=$('#drawer'),w0=p.getBoundingClientRect().width;
-    drag(e,dx=>{const w=clamp(w0+dx,260,innerWidth*.72);p.style.setProperty('--pw',w+'px')},()=>{ui.pw=p.getBoundingClientRect().width/innerWidth;saveUI();afterResize()})});
+    drag(e,dx=>{const w=clamp(w0+(sideNow()==='r'?-dx:dx),260,innerWidth*.72);p.style.setProperty('--pw',w+'px')},()=>{ui.pw=p.getBoundingClientRect().width/innerWidth;saveUI();afterResize()})});
 }
 function closeL(){ui.lOpen=false;ui.dOpen=false;renderPanelShell();renderRails();saveUI()}
 function closeR(){ui.rOpen=false;renderPanelShell()}
@@ -1215,8 +1225,8 @@ function swipeClose(el,dirFn,close){let s=null;
   el.addEventListener('click',e=>{if(now()-(el._noClick||0)<350){e.stopPropagation();e.preventDefault()}},true);
 }
 // Pull a bar out from its edge tab: it follows the finger; a tap just opens it.
-function pullTab(tab,barFn,dir,open){let s=null;
-  tab.addEventListener('pointerdown',e=>{e.preventDefault();const bar=barFn();s={id:e.pointerId,x:e.clientX,y:e.clientY,bar,size:Math.max(80,dir==='up'?260:bar.offsetWidth),on:false,v:0,h:[]};try{tab.setPointerCapture(e.pointerId)}catch(_){}});
+function pullTab(tab,barFn,dirArg,open){let s=null,dir='';
+  tab.addEventListener('pointerdown',e=>{e.preventDefault();dir=typeof dirArg==='function'?dirArg():dirArg;const bar=barFn();s={id:e.pointerId,x:e.clientX,y:e.clientY,bar,size:Math.max(80,dir==='up'?260:bar.offsetWidth),on:false,v:0,h:[]};try{tab.setPointerCapture(e.pointerId)}catch(_){}});
   tab.addEventListener('pointermove',e=>{if(!s||e.pointerId!==s.id)return;const d=dir==='right'?e.clientX-s.x:dir==='left'?s.x-e.clientX:s.y-e.clientY;
     if(!s.on){if(d<6)return;if(dir==='up'){s=null;tab._noClick=now();open();return}s.on=true;s.bar.classList.add('swiping');$('#main').classList.add('pulling')}
     s.v=clamp(d,0,s.size);s.h.push([now(),s.v]);if(s.h.length>6)s.h.shift();const off=s.size-s.v;s.bar.style.transform=`translateX(${dir==='right'?-off:off}px)`;setShield(s.v/s.size)});
@@ -1798,6 +1808,7 @@ function start(d){
   let fullBusy=false;const tryFull=()=>{if(fullBusy||ui.fullOff||ui.autoFull===false||isFull())return;fullBusy=true;goFull().finally(()=>{fullBusy=false})};
   addEventListener('click',tryFull,true);addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')tryFull()},true);addEventListener('keydown',tryFull,true);
   document.addEventListener('fullscreenchange',()=>{renderFullBtn();afterResize()});
+  applySide();if(screen.orientation)screen.orientation.addEventListener('change',()=>{applySide();afterResize()});addEventListener('orientationchange',applySide);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ctx&&ctx.state!=='running')ctx.resume()});
   addEventListener('resize',()=>{renderPanelShell();applyZoomVars();afterResize()});
   requestAnimationFrame(frame);
