@@ -5,6 +5,7 @@ import { T, applyConfig, revisionOf, hasGPU, tracker, verifyCached, Stopper, fai
 
 const CONF = {
   ministral: { id: 'mistralai/Ministral-3-3B-Instruct-2512-ONNX', vlm: true, gpu: { device: 'webgpu', dtype: { embed_tokens: 'fp16', vision_encoder: 'q4', decoder_model_merged: 'q4f16' } } },
+  qwen15: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', gpu: { device: 'webgpu', dtype: 'q4f16' }, wasm: { device: 'wasm', dtype: 'q8' } },
   qwen: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', gpu: { device: 'webgpu', dtype: 'q4f16' }, wasm: { device: 'wasm', dtype: 'q8' } }
 };
 let model = null, tokenizer = null, key = null, device = null, stopper = null;

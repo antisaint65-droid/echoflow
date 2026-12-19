@@ -7,10 +7,14 @@ import { settings, onSettings, audit, authorize } from './security.js';
 
 // Trusted registry: publisher, repository and an immutable commit. Updating a model = editing this list in a
 // reviewed app update; nothing updates silently.
+// Keep in step with VERSION in sw.js; shown in the Labs so it's clear which build a phone is running.
+export const APP_VERSION = 'v24';
+
 export const MODELS = {
   musicgen: { id: 'Xenova/musicgen-small', rev: '6a8096dabfff72909ef5eae41461408e29ae20fd', publisher: 'Xenova (Hugging Face)', license: 'CC-BY-NC-4.0 (non-commercial use only)', label: 'MusicGen Small', kind: 'musicgen', approx: { gpu: 1250, wasm: 660 }, note: 'Audio stems, 4–12 s' },
   ministral: { id: 'mistralai/Ministral-3-3B-Instruct-2512-ONNX', rev: 'e1128d389145f96bb1c3c2625cb8ca255ffa7034', publisher: 'Mistral AI', license: 'Apache-2.0', label: 'Ministral 3 · 3B', kind: 'llm', approx: { gpu: 3000 }, gpuOnly: true, note: 'Best lyrics and arrangement tips (GPU only)' },
   qwen: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', rev: 'cc5cc01a65cc3ff17bdb73a7de33d879f62599b0', publisher: 'ONNX Community (from Qwen)', license: 'Apache-2.0', label: 'Qwen2.5 · 0.5B Lite', kind: 'llm', approx: { gpu: 500, wasm: 520 }, note: 'Small fallback for low memory' },
+  qwen15: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', rev: 'd54957e3af1be04546436e874a60fe386041b244', publisher: 'ONNX Community (from Qwen)', license: 'Apache-2.0', label: 'Qwen2.5 · 1.5B', kind: 'llm', approx: { gpu: 1250, wasm: 1600 }, note: 'Better lyrics than Lite; runs on the CPU where the GPU garbles text' },
   whisperTiny: { id: 'Xenova/whisper-tiny.en', rev: '79fb389fc764e7c395bd330e9531d9d32ada7049', publisher: 'Xenova (from OpenAI)', license: 'Apache-2.0', label: 'Whisper tiny.en', kind: 'whisper', approx: { gpu: 160, wasm: 45 }, note: 'Fast English transcription' },
   whisperBase: { id: 'Xenova/whisper-base', rev: '64da57285918e20ea79ea5c88eed7197933abaa8', publisher: 'Xenova (from OpenAI)', license: 'Apache-2.0', label: 'Whisper base', kind: 'whisper', approx: { gpu: 220, wasm: 80 }, note: 'More accurate' }
 };
@@ -51,12 +55,12 @@ if (crashedWhileLoading === 'ministral') { try { localStorage.setItem('echoflow.
 const markLoading = key => { try { key ? localStorage.setItem(LOADING, key) : localStorage.removeItem(LOADING); } catch (e) { } };
 
 export async function resolveLLM(pref) {
-  if (pref === 'qwen') return pref;
-  if (pref === 'ministral') return localStorage.getItem('echoflow.ministralFailed2') === '1' ? 'qwen' : pref;
+  if (pref === 'qwen' || pref === 'qwen15') return pref;
+  if (pref === 'ministral') return localStorage.getItem('echoflow.ministralFailed2') === '1' ? 'qwen15' : pref;
   const c = await caps();
   // v2 key: older builds also set the flag after a dropped download, so those stale flags are ignored.
   const broken = localStorage.getItem('echoflow.ministralFailed2') === '1';
-  return (!broken && c.webgpu && c.fp16 && c.mem >= 6) ? 'ministral' : 'qwen';
+  return (!broken && c.webgpu && c.fp16 && c.mem >= 6) ? 'ministral' : c.mem >= 6 ? 'qwen15' : 'qwen';
 }
 
 function saveApproved() { try { localStorage.setItem('echoflow.security.v1', JSON.stringify(settings)); } catch (e) { } }
@@ -235,9 +239,9 @@ const GPU_BAD = 'echoflow.llmGpuBad';
 
 export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperature = 0.8, pref = 'auto', onToken, onProgress }) {
   const gpuBad = localStorage.getItem(GPU_BAD) === '1';
-  let key = gpuBad ? 'qwen' : await resolveLLM(pref), note = '';
-  if (gpuBad && pref !== 'qwen') note = 'Written by the Lite model on the CPU: this phone’s GPU gave garbled text earlier, and Ministral needs the GPU.';
-  else if (pref === 'ministral' && key === 'qwen') note = 'Written by the Lite model: Ministral crashed the browser while loading last time (it’s too big for this phone’s browser memory). To retry it, switch Model to Auto and back to Ministral.';
+  let key = gpuBad ? (pref === 'qwen' ? 'qwen' : 'qwen15') : await resolveLLM(pref), note = '';
+  if (gpuBad && pref === 'ministral') note = 'Written by Qwen2.5 1.5B on the CPU: this phone’s GPU gave garbled text earlier, and Ministral needs the GPU.';
+  else if (pref === 'ministral' && key !== 'ministral') note = 'Written by Qwen2.5 1.5B: Ministral crashed the browser while loading last time (it’s too big for this phone’s browser memory). To retry it, switch Model to Auto and back to Ministral.';
   if (note && onProgress) onProgress({ stage: 'fallback', message: note });
   const go = async (k, dev) => {
     await mlm.ensure('llm', k, dev, onProgress);
@@ -251,22 +255,23 @@ export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperat
     const netErr = e.code === 'net' || e.code === 'stall' || /fetch|network|load failed|connection|gateway/i.test(String(e.message));
     if (key !== 'ministral' || netErr || ['cancelled', 'unloaded', 'denied', 'offline', 'integrity', 'timeout', 'engine'].includes(e.code)) throw e;
     localStorage.setItem('echoflow.ministralFailed2', '1');
-    if (onProgress) onProgress({ stage: 'fallback', message: 'Ministral couldn’t run on this device, so the Lite model is taking over.' });
+    if (onProgress) onProgress({ stage: 'fallback', message: 'Ministral couldn’t run on this device, so Qwen2.5 1.5B is taking over.' });
     mlm.unload('llm');
-    key = 'qwen';
-    r = await go('qwen', null);
+    key = 'qwen15';
+    r = await go(key, null);
   }
   if (r.device === 'webgpu' && looksBroken(r.text)) {
     localStorage.setItem(GPU_BAD, '1');
     audit('llm.gpu.garbled', { model: key });
-    note = 'This phone’s GPU gave garbled text, so the Lite model rewrote it on the CPU (a bit slower, but reliable).';
+    note = 'This phone’s GPU gave garbled text, so it was rewritten on the CPU (slower, but reliable).';
     if (onProgress) onProgress({ stage: 'fallback', message: note });
     if (onToken) onToken({ text: '' });
     mlm.unload('llm');
-    r = await go('qwen', 'wasm');
+    if (key === 'ministral') key = 'qwen15';
+    r = await go(key, 'wasm');
   }
-  if (looksBroken(r.text)) throw Object.assign(new Error('The model gave garbled text. Try again, or pick Qwen2.5 Lite in the Model menu.'), { code: 'garbled' });
-  return note ? { ...r, note } : r;
+  if (looksBroken(r.text)) throw Object.assign(new Error(`${MODELS[key].label} gave garbled text on the ${r.device === 'webgpu' ? 'GPU' : 'CPU'} (app ${APP_VERSION}). Try again, or pick another model in the Model menu.`), { code: 'garbled' });
+  return { ...r, note, model: key };
 }
 
 export async function cachedModels() {

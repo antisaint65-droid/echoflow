@@ -1,6 +1,6 @@
 // EchoFlow AI Labs — MusicGen Audio Lab, Mistral Lyric Lab, Whisper Transcription Lab.
 // Each Lab is a mini-studio: record/import → edit → FX rack → AI → "Move to DAW".
-import { mlm, MODELS, caps, llmRun, cachedModels, deleteModelCache, spawn } from './models.js';
+import { mlm, MODELS, APP_VERSION, caps, llmRun, cachedModels, deleteModelCache, spawn } from './models.js';
 import { audit, authorize, openSecurityPanel, settings, safeText } from './security.js';
 import { db } from './db.js';
 import { denoise, tighten } from './cleanup.js';
@@ -565,7 +565,7 @@ const sylLine = l => l.split(/\s+/).reduce((a, w) => a + syl(w), 0);
 function lyUI() {
   const Ly = EF.getLyrics(), tags = rhymeTags(Ly.scheme), busy = W.busy.lyrics, p = L.prefs;
   return `<section class="card ai"><div class="ch3"><h3>${ic('spark')} Lyric booth</h3><span class="guard">1–4 lines</span></div>
-  <label class="sl"><span>Model</span><select id="llmSel"><option value="auto">Auto (best for this phone)</option><option value="ministral"${p.llm === 'ministral' ? ' selected' : ''}>Ministral 3 · 3B (~3 GB, GPU)</option><option value="qwen"${p.llm === 'qwen' ? ' selected' : ''}>Qwen2.5 Lite (~0.5 GB)</option></select><output></output></label>
+  <label class="sl"><span>Model</span><select id="llmSel"><option value="auto">Auto (best for this phone)</option><option value="ministral"${p.llm === 'ministral' ? ' selected' : ''}>Ministral 3 · 3B (~3 GB, GPU)</option><option value="qwen15"${p.llm === 'qwen15' ? ' selected' : ''}>Qwen2.5 · 1.5B (~1.6 GB, better)</option><option value="qwen"${p.llm === 'qwen' ? ' selected' : ''}>Qwen2.5 Lite (~0.5 GB)</option></select><output></output></label>
   <div class="seg" style="margin:6px 0 10px">${['AABB', 'ABAB', 'ABCB', 'Free'].map(s => `<button data-sch="${s}" class="${Ly.scheme === s ? 'on' : ''}">${s}</button>`).join('')}</div>
   ${Ly.lines.map((l, i) => `<div class="ln"><span class="rl">${tags[i]}</span><input class="in" data-l="${i}" value="${esc(l)}" maxlength="90" placeholder="${i ? 'Next line…' : 'Write a line, or let AI start'}"><span class="syl"><b>${sylLine(l)}</b>syl</span><button class="xb" data-rml="${i}" aria-label="Remove line"${Ly.lines.length < 2 ? ' disabled' : ''}>${ic('x')}</button></div>`).join('')}
   <div class="brow" style="margin-top:2px"><button id="lyAdd"${Ly.lines.length >= 4 ? ' disabled' : ''}>+ Line</button></div>
@@ -896,8 +896,9 @@ async function lyRun(kind) {
     else if (kind === 'rhyme') { lines = filled.slice(); lines[lines.length - 1] = out[0]; }
     else lines = out;
     EF.setLyrics(lines.slice(0, 4));
-    W.lyMsg = r.note || `Done on ${r.device === 'webgpu' ? 'GPU' : 'CPU'}.`; W.lyOut = '';
+    W.lyMsg = (r.note ? r.note + ' ' : '') + `Done with ${MODELS[r.model] ? MODELS[r.model].label : 'the AI'} on the ${r.device === 'webgpu' ? 'GPU' : 'CPU'} · app ${APP_VERSION}.`; W.lyOut = '';
   } catch (e) {
+    if (e.code === 'garbled') W.lyOut = '';
     if (e.code !== 'unloaded') W.lyMsg = friendly(e);
   } finally { W.busy.lyrics = false; if (L.cur === 'lyrics') render(); }
 }
