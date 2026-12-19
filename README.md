@@ -34,6 +34,11 @@ Browser storage keys: `echoflow.v1` (current song), `echoflow.projects.v2` (proj
   - **Mistral Lyric Lab** — `mistralai/Ministral-3-3B-Instruct-2512-ONNX` (WebGPU, q4f16 decoder), with automatic fallback to `onnx-community/Qwen2.5-0.5B-Instruct`. 1–4 line guardrails, AABB/ABAB/ABCB/Free rhyme schemes, syllable counts, Continue/Rhyme/Rewrite.
   - **Whisper Transcription Lab** — `Xenova/whisper-tiny.en` or `Xenova/whisper-base`. 16 kHz mono, chunked, with timestamps that become lyric markers on the timeline.
 - **Every Lab** has live recording (mic or a guitar through a USB-C interface: input gain, monitoring, count-in, click, live waveform), clip editing (trim, split, crop, fades, normalize, undo/redo, loop), a studio FX rack (EQ with cuts/shelves/bell, compressor with gain-reduction meter, amp & cab, ping-pong delay with damping, Hall/Plate/Room/Shimmer reverb, limiter with true-peak check) and **Move to DAW**.
+- **Files on your phone (every Lab):**
+  - **Open files** (Takes card) loads songs, voice memos and videos from the phone — MP3, M4A, AAC, WAV, OGG, Opus, FLAC, WebM, MP4, 3GP — several at once, up to 15 minutes and 300 MB each. Use it to transcribe a memo or video in the Whisper Lab, or to "match my riff" in MusicGen.
+  - **Save to phone / Share** turns the active take into a WAV (with the FX rack if *Bake FX* is on, trims and fades included). Save goes to Downloads; Share opens Android's share sheet (Files, Drive, messages…).
+  - **Lyric Lab:** open a lyrics file (.txt, .lrc, .srt, .vtt — timestamps are stripped; the booth takes the first 4 lines) and save or share the booth as .txt.
+  - **Whisper Lab:** save the transcript as plain text (.txt), synced lyrics (.lrc) or subtitles (.srt), or share it.
 - **Arrangement assistant** in the DAW's AI Co-Writer tab: the lyric model reads your tracks and suggests a song layout.
 
 ## Studio layout (landscape)

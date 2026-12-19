@@ -34,7 +34,9 @@ const I = {
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
   cut: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5L20 18M8 16.5L20 6"/>', crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', norm: '<path d="M3 12h3l3-8 6 16 3-8h3"/>', chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
-  move: '<path d="M5 12h14M13 6l6 6-6 6"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
+  move: '<path d="M5 12h14M13 6l6 6-6 6"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  dl: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>', share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
@@ -232,12 +234,79 @@ function finishRec() {
   render();
 }
 function recMsg(m, err) { const s = $('#recStat'); if (s) { s.textContent = m; s.className = 'stat' + (err ? ' err' : ''); } }
+/* ---------------- files on the phone (import / save / share) ---------------- */
+const AUDIO_ACCEPT = 'audio/*,video/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm,.mp4,.3gp';
+const TEXT_ACCEPT = '.txt,.lrc,.srt,.vtt,.md,text/plain';
+const MAX_IMPORT = 300 * 1048576, MAX_SECONDS = 15 * 60;
 async function importFile(f) {
+  if (f.size > MAX_IMPORT) { toast(`${f.name} is over 300 MB — too big to load on a phone`); return false; }
   try {
     const ctx = EF.ctx(), b = await ctx.decodeAudioData(await f.arrayBuffer());
-    addTake(L.cur, b, f.name.replace(/\.[^.]+$/, '').slice(0, 40), { kind: 'import' });
-    render();
-  } catch (e) { toast('Could not read that audio file'); }
+    if (b.duration > MAX_SECONDS) { toast(`${f.name} is longer than 15 minutes — trim it first`); return false; }
+    addTake(L.cur, b, safeName(f.name.replace(/\.[^.]+$/, '')).slice(0, 40) || 'Imported', { kind: 'import' });
+    audit('file.import', { lab: L.cur, kind: 'audio', seconds: Math.round(b.duration) });
+    return true;
+  } catch (e) { toast(`Couldn't read the sound in ${f.name}`); return false; }
+}
+async function importFiles(list) {
+  let ok = 0; for (const f of list) if (await importFile(f)) ok++;
+  if (ok) { render(); toast(ok > 1 ? `Imported ${ok} files` : 'Imported'); }
+}
+const safeName = s => String(s).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+function wavBlob(b) {
+  const ch = Math.min(2, b.numberOfChannels), n = b.length, sr = b.sampleRate, dv = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE'); w(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+  dv.setUint16(22, ch, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true);
+  w(36, 'data'); dv.setUint32(40, n * ch * 2, true);
+  const d = []; for (let c = 0; c < ch; c++) d.push(b.getChannelData(c));
+  let o = 44; for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, d[c][i] || 0)); dv.setInt16(o, v < 0 ? v * 32768 : v * 32767, true); o += 2; }
+  return new Blob([dv], { type: 'audio/wav' });
+}
+// Save puts the file in the phone's Downloads; Share opens Android's share sheet (Files, Drive, messages…).
+async function deliver(blob, name, how) {
+  name = safeName(name) || 'EchoFlow';
+  if (how === 'share') {
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); audit('file.share', { name, bytes: blob.size }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    toast('Sharing files isn’t available here, so it was saved to Downloads instead');
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  audit('file.save', { name, bytes: blob.size });
+  if (how !== 'share') toast('Saved to your Downloads folder');
+}
+async function saveTake(n, how) {
+  const l = lab(n), t = active(n); if (!t) return;
+  try { const b = await bounce(n, t, l.bake); await deliver(wavBlob(b), `${t.name}${l.bake ? '' : ' dry'}.wav`, how); }
+  catch (e) { toast('Couldn’t make the audio file'); }
+}
+// Lyrics files: plain text, or LRC / SRT / VTT (timestamps and cue numbers are removed)
+function textToLines(txt) {
+  return String(txt).replace(/\r/g, '').split('\n')
+    .map(x => x.replace(/^\s*\[\d+:\d+(?:[.:]\d+)?\]/g, '').replace(/\[[a-z]+:[^\]]*\]/gi, ''))
+    .filter(x => !/^\s*\d+\s*$/.test(x) && !/-->/.test(x) && !/^WEBVTT/i.test(x))
+    .map(x => x.replace(/<[^>]*>/g, '').trim()).filter(Boolean);
+}
+async function importLyrics(f) {
+  if (f.size > 1048576) { toast('That text file is too big for lyrics'); return; }
+  const lines = textToLines(await f.text()).map(x => safeText(x, 90));
+  if (!lines.length) { toast('No lyric lines found in that file'); return; }
+  EF.setLyrics(lines.slice(0, 4)); audit('file.import', { lab: 'lyrics', kind: 'text', lines: lines.length });
+  toast(lines.length > 4 ? `Loaded the first 4 of ${lines.length} lines — the booth holds 4 at a time` : 'Lyrics loaded'); render();
+}
+const pad2 = v => String(Math.floor(v)).padStart(2, '0');
+const lrcT = s => `${pad2(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
+const srtT = s => `${pad2(s / 3600)}:${pad2(s / 60 % 60)}:${pad2(s % 60)},${String(Math.round(s % 1 * 1000) % 1000).padStart(3, '0')}`;
+function transcriptFile(t, fmt) {
+  const m = (t.markers || []).filter(x => x.text && x.text.trim());
+  if (fmt === 'lrc') return m.map(x => `[${lrcT(x.t)}]${x.text.trim()}`).join('\n') + '\n';
+  if (fmt === 'srt') return m.map((x, i) => { const end = x.end != null ? x.end : (m[i + 1] ? m[i + 1].t : x.t + 3); return `${i + 1}\n${srtT(x.t)} --> ${srtT(Math.max(end, x.t + .5))}\n${x.text.trim()}\n`; }).join('\n');
+  return m.map(x => x.text.trim()).join('\n') + '\n';
 }
 
 /* ---------------- waveform editor ---------------- */
@@ -494,6 +563,7 @@ function lyUI() {
   <div class="seg" style="margin:6px 0 10px">${['AABB', 'ABAB', 'ABCB', 'Free'].map(s => `<button data-sch="${s}" class="${Ly.scheme === s ? 'on' : ''}">${s}</button>`).join('')}</div>
   ${Ly.lines.map((l, i) => `<div class="ln"><span class="rl">${tags[i]}</span><input class="in" data-l="${i}" value="${esc(l)}" maxlength="90" placeholder="${i ? 'Next line…' : 'Write a line, or let AI start'}"><span class="syl"><b>${sylLine(l)}</b>syl</span><button class="xb" data-rml="${i}" aria-label="Remove line"${Ly.lines.length < 2 ? ' disabled' : ''}>${ic('x')}</button></div>`).join('')}
   <div class="brow" style="margin-top:2px"><button id="lyAdd"${Ly.lines.length >= 4 ? ' disabled' : ''}>+ Line</button></div>
+  <div class="brow"><label class="btn">${ic('file')} Open lyrics file<input type="file" id="lyFile" accept="${TEXT_ACCEPT}" hidden></label><button id="lySave">${ic('dl')} Save</button><button id="lyShare">${ic('share')} Share</button></div>
   <input class="in" id="lyVibe" style="margin-top:10px" placeholder="Topic or mood (optional)" value="${esc(Ly.vibe || '')}" maxlength="80">
   <div class="brow"><button class="cta" data-ly="continue"${busy ? ' disabled' : ''}>${ic('spark')} Continue</button><button data-ly="rhyme"${busy ? ' disabled' : ''}>Rhyme</button><button data-ly="rewrite"${busy ? ' disabled' : ''}>Rewrite</button>${busy ? '<button id="lyStop">Stop</button>' : ''}</div>
   <div class="prog"><i id="lyBar"></i></div><div class="stat" id="lyStat">${esc(W.lyMsg || '')}</div>
@@ -511,13 +581,15 @@ function whUI() {
   <div class="prog"><i id="whBar"></i></div><div class="stat" id="whStat">${esc(W.whMsg || (t ? '' : 'Record or import a vocal take below first.'))}</div>
   ${rows ? `<h4 class="h4">Lyric markers</h4>${rows}` : ''}
   ${t ? `<div class="brow"><button id="whAdd">+ Marker at cursor</button>${(t.markers || []).length ? '<button id="whCopy">Copy to lyric booth</button>' : ''}</div>` : ''}
+  ${t && (t.markers || []).length ? `<h4 class="h4">Save transcript</h4><div class="brow">${[['txt', 'Text (.txt)'], ['lrc', 'Synced lyrics (.lrc)'], ['srt', 'Subtitles (.srt)']].map(([k, lbl]) => `<button data-wsave="${k}">${ic('dl')} ${lbl}</button>`).join('')}<button data-wshare="txt">${ic('share')} Share</button></div>` : ''}
+  <p class="note2">To transcribe something already on your phone — a voice memo, a song or a video — tap <b>Open files</b> in Takes below.</p>
   <p class="note2">Whisper picks up singing and speech. Instrument-only takes won't produce words. Markers travel with the clip when you Move to DAW.</p></section>`;
 }
 
 /* ---------------- workspace (takes, editor, recorder) ---------------- */
 function wsUI(n) {
   const l = lab(n), t = active(n), others = l.takes.filter(x => x !== t);
-  return `<section class="card"><div class="ch3"><h3>Takes</h3><label class="btn" style="min-height:38px">${ic('up')} Import<input type="file" id="labFile" accept="audio/*" hidden></label></div>
+  return `<section class="card"><div class="ch3"><h3>Takes</h3><label class="btn" style="min-height:38px">${ic('file')} Open files<input type="file" id="labFile" accept="${AUDIO_ACCEPT}" multiple hidden></label></div>
   <div class="takes">${l.takes.map(x => `<button class="chip${x === t ? ' on' : ''}" data-take="${x.id}">${esc(x.name)}</button>`).join('') || '<span class="hint">No takes yet.</span>'}</div>
   <canvas class="wave" id="lwave" aria-label="Waveform editor: drag the white handles to trim, tap to place the cursor"></canvas>
   <div class="einfo hint" id="einfo">${editInfo(t)}</div>
@@ -531,6 +603,8 @@ function wsUI(n) {
     <button id="lRedo"${l.redo.length ? '' : ' disabled'} aria-label="Redo">${ic('redo')}</button>
     <button data-ed="delete"${t ? '' : ' disabled'} aria-label="Delete take">${ic('trash')}</button>
   </div>
+  ${t ? `<div class="brow" style="margin-top:8px"><button id="tSave">${ic('dl')} Save to phone</button><button id="tShare">${ic('share')} Share</button><span class="hint" style="align-self:center">WAV${l.bake ? ' with the FX rack' : ', dry'} · trims &amp; fades included</span></div>` : ''}
+  <p class="note2" style="margin-top:8px">Open files takes songs, voice memos and videos from your phone (MP3, M4A, WAV, OGG, FLAC, MP4…), up to 15 minutes each. Pick several at once.</p>
   ${t ? `<div class="aig" style="margin-top:10px">${range('fadeIn', 'Fade in', 0, 3000, 10, t.fadeIn, t.fadeIn + ' ms')}${range('fadeOut', 'Fade out', 0, 3000, 10, t.fadeOut, t.fadeOut + ' ms')}</div>` : ''}
   ${n === 'musicgen' && t && others.length ? `<label class="sl" style="margin-top:6px"><span>${ic('layers')} Play along</span><select id="layer"><option value="">Nothing</option>${others.map(x => `<option value="${x.id}"${l.layer === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><output></output></label>` : ''}
   </section>`;
@@ -872,6 +946,9 @@ root.addEventListener('click', async e => {
   if (d.sch) { const Ly = EF.getLyrics(); EF.setLyrics(Ly.lines, d.sch); render(); return; }
   if (d.ly) { lyRun(d.ly); return; }
   if (b.id === 'lyStop') { mlm.cancel('llm'); return; }
+  if (b.id === 'tSave' || b.id === 'tShare') { saveTake(n, b.id === 'tShare' ? 'share' : 'save'); return; }
+  if (b.id === 'lySave' || b.id === 'lyShare') { const lines = EF.getLyrics().lines.filter(x => x.trim()); if (!lines.length) { toast('Write some lyrics first'); return; } deliver(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }), 'EchoFlow lyrics.txt', b.id === 'lyShare' ? 'share' : 'save'); return; }
+  if ((d.wsave || d.wshare) && t) { const f = d.wsave || d.wshare; deliver(new Blob([transcriptFile(t, f)], { type: f === 'srt' ? 'application/x-subrip' : 'text/plain' }), `${t.name} transcript.${f}`, d.wshare ? 'share' : 'save'); return; }
   if (b.id === 'lyAdd') { const Ly = EF.getLyrics(); if (Ly.lines.length < 4) { EF.setLyrics([...Ly.lines, '']); render(); } return; }
   if (d.rml != null) { const ls = EF.getLyrics().lines.slice(); ls.splice(+d.rml, 1); EF.setLyrics(ls.length ? ls : ['']); render(); return; }
   // Whisper
@@ -920,7 +997,8 @@ root.addEventListener('change', e => {
   if (el.id === 'rIn') { p.input = el.value; persist(); closeInput(); ensureInput().then(updRec).catch(() => recMsg('Could not open that input.', true)); return; }
   if (el.id === 'bake') { l.bake = el.checked; persist(); return; }
   if (el.id === 'target') { l.target = el.value; persist(); return; }
-  if (el.id === 'labFile' && el.files[0]) { importFile(el.files[0]); el.value = ''; return; }
+  if (el.id === 'labFile' && el.files.length) { importFiles([...el.files]); el.value = ''; return; }
+  if (el.id === 'lyFile' && el.files[0]) { importLyrics(el.files[0]); el.value = ''; return; }
   if (el.dataset.mt != null && t) { const v = parseT(el.value); if (v == null) { el.value = fmtT(t.markers[+el.dataset.mt].t); return; } snap(); t.markers[+el.dataset.mt].t = clamp(v, 0, t.buf.duration); t.markers.sort((a, c) => a.t - c.t); persist(); render(); return; }
 });
 root.addEventListener('pointerdown', e => {
