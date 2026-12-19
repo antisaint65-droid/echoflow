@@ -39,6 +39,9 @@ Browser storage keys: `echoflow.v1` (current song), `echoflow.projects.v2` (proj
   - **Save to phone / Share** turns the active take into a WAV (with the FX rack if *Bake FX* is on, trims and fades included). Save goes to Downloads; Share opens Android's share sheet (Files, Drive, messages…).
   - **Lyric Lab:** open a lyrics file (.txt, .lrc, .srt, .vtt — timestamps are stripped; the booth takes the first 4 lines) and save or share the booth as .txt.
   - **Whisper Lab:** save the transcript as plain text (.txt), synced lyrics (.lrc) or subtitles (.srt), or share it.
+- **Clean-up (MusicGen and Whisper Labs):** works on the active take, and Undo reverses it. Plain signal processing on the phone (`js/cleanup.js`), no AI model.
+  - **Remove noise:** a spectral gate. It learns hiss, hum and room noise from the take's quietest moments, then turns that noise down by 6–30 dB while keeping anything that rises above it; *Sensitivity* sets how strict it is. If the take has no quiet moment, it changes nothing and asks for a second of silence before playing.
+  - **Tighten timing:** finds each strum (spectral flux, refined on the waveform), fits the beat grid at the song's tempo (or a detected/typed tempo) and nudges each strum part of the way toward its grid line — never more than 80 ms — with short crossfades. Grid: 1/4, 1/8 or 1/16 notes; *Strength* 10–100%. It doesn't fix wrong notes.
 - **Arrangement assistant** in the DAW's AI Co-Writer tab: the lyric model reads your tracks and suggests a song layout.
 
 ## Studio layout (landscape)

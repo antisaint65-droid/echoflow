@@ -3,6 +3,7 @@
 import { mlm, MODELS, caps, llmRun, cachedModels, deleteModelCache, spawn } from './models.js';
 import { audit, authorize, openSecurityPanel, settings, safeText } from './security.js';
 import { db } from './db.js';
+import { denoise, tighten } from './cleanup.js';
 import { defaultFx, buildChain, eqResponse, truePeakLimit, AMPS, REVERBS, DIVS, dbToGain } from './fx.js';
 
 const EF = window.EF;
@@ -36,7 +37,8 @@ const I = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', norm: '<path d="M3 12h3l3-8 6 16 3-8h3"/>', chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   move: '<path d="M5 12h14M13 6l6 6-6 6"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   dl: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>', share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
-  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  wand: '<path d="M4 20L15 9"/><path d="M14 4v3M19 9h-3M17.5 5.5l-2 2M12 2.5v0M20.5 12v0"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
@@ -586,6 +588,55 @@ function whUI() {
   <p class="note2">Whisper picks up singing and speech. Instrument-only takes won't produce words. Markers travel with the clip when you Move to DAW.</p></section>`;
 }
 
+/* ---------------- clean-up (noise removal, timing) ---------------- */
+function cleanUI(n) {
+  const t = active(n), p = L.prefs, busy = W.cuBusy, songBpm = Math.round(EF.bpm());
+  const nr = p.cuNr ?? 14, sens = p.cuSens ?? 5, str = p.cuStr ?? 60, grid = p.cuGrid ?? .5, bpm = p.cuBpm || songBpm;
+  return `<section class="card"><div class="ch3"><h3>${ic('wand')} Clean-up</h3><small class="hint">on the active take · Undo goes back</small></div>
+  <h4 class="h4">Remove background noise</h4>
+  <div class="aig">${range('cuNr', 'Reduction', 6, 30, 1, nr, nr + ' dB')}${range('cuSens', 'Sensitivity', 1, 10, 1, sens, String(sens))}</div>
+  <div class="brow"><button class="cta" id="cuNoise"${busy || !t ? ' disabled' : ''}>${ic('wand')} Remove noise</button></div>
+  <p class="note2">Hiss, hum, fans and room noise. It learns the noise from the quietest moments, so a second of silence before you play helps. Higher sensitivity removes more, but can dull quiet notes.</p>
+  <h4 class="h4">Tighten timing</h4>
+  <div class="seg" style="margin:4px 0 8px">${[[1, '1/4'], [.5, '1/8'], [.25, '1/16']].map(([v, l]) => `<button data-cugrid="${v}" class="${grid === v ? 'on' : ''}">${l} notes</button>`).join('')}</div>
+  <div class="aig">${range('cuStr', 'Strength', 10, 100, 5, str, str + '%')}<label>Tempo <output id="cuBpmO">${p.cuBpm ? 'take' : 'song'}</output><input class="in" id="cuBpm" type="number" inputmode="numeric" min="40" max="240" value="${bpm}"></label></div>
+  <div class="brow"><button class="cta" id="cuTight"${busy || !t ? ' disabled' : ''}>${ic('wand')} Tighten timing</button><button id="cuDet"${busy || !t ? ' disabled' : ''}>Detect tempo</button>${p.cuBpm ? `<button id="cuSong">Use song tempo (${songBpm})</button>` : ''}</div>
+  <div class="prog"><i id="cuBar"></i></div><div class="stat" id="cuStat">${esc(W.cuMsg || (t ? '' : 'Open or record a take first.'))}</div>
+  <p class="note2">Finds each strum and nudges it toward the beat — never more than 80 ms — so the feel stays human. Pick the smallest note value you play. It can't fix wrong notes: split those out and record the bar again.</p></section>`;
+}
+function cuProg(v) { const b = $('#cuBar'); if (b) b.style.width = Math.round(v * 100) + '%'; }
+async function runClean(kind) {
+  const n = L.cur, t = active(n), p = L.prefs;
+  if (!t || W.cuBusy) return;
+  stopPlay(); W.cuBusy = true; W.cuMsg = kind === 'noise' ? 'Listening for the noise…' : 'Finding each strum…'; render();
+  try {
+    if (kind === 'noise') {
+      const r = await denoise(t.buf, { reduction: p.cuNr ?? 14, sensitivity: p.cuSens ?? 5, onProgress: cuProg });
+      snap(n); replaceBuf(t, r.buffer);
+      W.cuMsg = `Noise turned down by ${p.cuNr ?? 14} dB (learned from ${r.noiseSec.toFixed(1)} s of the quietest parts). Play it back — Undo if it sounds dull.`;
+    } else {
+      const bpm = p.cuBpm || EF.bpm();
+      const r = await tighten(t.buf, { bpm, grid: p.cuGrid ?? .5, strength: (p.cuStr ?? 60) / 100, onProgress: cuProg });
+      if (!r.buffer) W.cuMsg = 'Couldn\u2019t find enough strums to line up.';
+      else { snap(n); replaceBuf(t, r.buffer); W.cuMsg = `Found ${r.count} strums at ${Math.round(bpm)} BPM; moved ${r.moved} of them (about ${r.avgMs} ms on average).`; }
+    }
+    audit('take.cleanup', { lab: n, kind });
+    persist();
+  } catch (e) { W.cuMsg = e && e.message === 'short' ? 'This take is too short to clean.' : e && e.message === 'noquiet' ? 'There\u2019s no quiet moment to learn the noise from, so nothing was changed. Record a second or two of silence before you start playing, then try again.' : 'Clean-up failed on this take.'; }
+  finally { W.cuBusy = false; if (L.cur === n) render(); }
+}
+function detectTempo() {
+  const t = active(); if (!t) return;
+  const sr = t.buf.sampleRate, a = Math.floor(t.trimS * sr), z = Math.floor(t.trimE * sr), n = z - a, mono = new Float32Array(n);
+  for (let c = 0; c < t.buf.numberOfChannels; c++) { const d = t.buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[a + i] / t.buf.numberOfChannels; }
+  setStat('cu', 'Listening for the tempo…');
+  const w = spawn('workers/analyze.worker.js', true);
+  w.onmessage = e => { w.terminate();
+    if (e.data.type === 'error' || !e.data.bpm) { setStat('cu', 'Couldn\u2019t hear a steady tempo — type it in instead.', true); return; }
+    L.prefs.cuBpm = Math.round(e.data.bpm); persist(); W.cuMsg = `Take tempo: about ${L.prefs.cuBpm} BPM.`; render(); };
+  w.postMessage({ id: 1, mono, sr }, [mono.buffer]);
+}
+
 /* ---------------- workspace (takes, editor, recorder) ---------------- */
 function wsUI(n) {
   const l = lab(n), t = active(n), others = l.takes.filter(x => x !== t);
@@ -643,6 +694,7 @@ function render() {
   <main class="lbody" id="lbody">
     ${n === 'musicgen' ? mgUI() : n === 'lyrics' ? lyUI() : whUI()}
     ${wsUI(n)}
+    ${n !== 'lyrics' ? cleanUI(n) : ''}
     <div id="recSec">${recUI()}</div>
     ${fxUI(n)}
   </main>
@@ -946,6 +998,11 @@ root.addEventListener('click', async e => {
   if (d.sch) { const Ly = EF.getLyrics(); EF.setLyrics(Ly.lines, d.sch); render(); return; }
   if (d.ly) { lyRun(d.ly); return; }
   if (b.id === 'lyStop') { mlm.cancel('llm'); return; }
+  if (b.id === 'cuNoise') { runClean('noise'); return; }
+  if (b.id === 'cuTight') { runClean('time'); return; }
+  if (b.id === 'cuDet') { detectTempo(); return; }
+  if (b.id === 'cuSong') { L.prefs.cuBpm = null; persist(); render(); return; }
+  if (d.cugrid) { L.prefs.cuGrid = +d.cugrid; persist(); render(); return; }
   if (b.id === 'tSave' || b.id === 'tShare') { saveTake(n, b.id === 'tShare' ? 'share' : 'save'); return; }
   if (b.id === 'lySave' || b.id === 'lyShare') { const lines = EF.getLyrics().lines.filter(x => x.trim()); if (!lines.length) { toast('Write some lyrics first'); return; } deliver(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }), 'EchoFlow lyrics.txt', b.id === 'lyShare' ? 'share' : 'save'); return; }
   if ((d.wsave || d.wshare) && t) { const f = d.wsave || d.wshare; deliver(new Blob([transcriptFile(t, f)], { type: f === 'srt' ? 'application/x-subrip' : 'text/plain' }), `${t.name} transcript.${f}`, d.wshare ? 'share' : 'save'); return; }
@@ -969,6 +1026,10 @@ root.addEventListener('input', e => {
     else fxChanged();
     return;
   }
+  if (el.type === 'range' && ['cuNr', 'cuSens', 'cuStr'].includes(el.id)) {
+    p[el.id] = +el.value; $('#' + el.id + 'O').textContent = el.value + (el.id === 'cuNr' ? ' dB' : el.id === 'cuStr' ? '%' : ''); persist(); return;
+  }
+  if (el.id === 'cuBpm') { const v = +el.value; if (v >= 40 && v <= 240) { p.cuBpm = v; persist(); const o = $('#cuBpmO'); if (o) o.textContent = 'take'; } return; }
   if (el.type === 'range' && ['mgSeconds', 'mgGuid', 'mgTemp'].includes(el.id)) {
     p[el.id] = +el.value;
     $('#' + el.id + 'O').textContent = el.id === 'mgSeconds' ? el.value + ' s' : (+el.value).toFixed(el.id === 'mgTemp' ? 2 : 1);
