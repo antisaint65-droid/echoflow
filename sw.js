@@ -1,8 +1,8 @@
 // EchoFlow service worker: offline app shell. Same-origin only — it never touches other sites.
 // AI model weights are cached separately by the inference engine ("transformers-cache").
-const VERSION = 'echoflow-v9';
+const VERSION = 'echoflow-v10';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
+  './', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './fonts/RedHatDisplay-Variable.woff2', './fonts/Array-Semibold.woff2', './fonts/Array-Bold.woff2', './fonts/Array-Regular.woff2',
   './js/daw.js', './js/plugins.js', './js/dsp-worklet.js', './js/db.js', './js/models.js', './js/fx.js', './js/labs.js', './js/security.js', './js/sha256.js', './js/capture-worklet.js',
   './workers/common.js', './workers/guard.js', './workers/musicgen.worker.js', './workers/llm.worker.js', './workers/whisper.worker.js',
   './workers/analyze.worker.js', './workers/selftest.worker.js'

@@ -23,6 +23,10 @@ A mobile-first music studio that runs entirely in the browser, with on-device AI
 - **Sections & Focus:** tap Mark (⟦⟧) and drag, or drag across the ruler with the S Pen, to mark a section. Hold a section → **Focus** lifts just that part (and the tracks playing in it) into an uncluttered, looped workspace. **Done** puts it back at the same bars with your edits; **Cancel** restores it exactly.
 - **Gestures (configurable):** double-tap a clip to edit, triple-tap to duplicate, four taps to Focus; triple-tap a section to duplicate it. S Pen side-button taps have their own actions. Hold anything for a quick menu that opens out of the way; drag its top bar to move it, × closes it.
 
+## Look & fonts
+
+The UI follows the SonoGraph matte-black hardware design tokens (matte chassis, warm glowing rotary rings, backlit pads, vertical-bar waveforms, arc VU meter). Section titles use **Array** (Indian Type Foundry, ITF Free Font License, self-hosted as permitted) and everything else uses **Red Hat Display** (SIL Open Font License). License texts are in `fonts/`. The AI Labs switch to portrait.
+
 ## Plugins
 
 All plugins are original Web Audio code (no third-party code, samples or impulse responses). Names are our own; each one lists the classic sound it's styled after.
