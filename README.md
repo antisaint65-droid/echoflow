@@ -1,8 +1,30 @@
 # EchoFlow DAW
 
-A mobile-first music studio that runs entirely in the browser, with on-device AI.
+A mobile-first music studio that runs entirely in the browser, with on-device AI. Built for a landscape phone (developed on a Samsung Galaxy S24 Ultra with S Pen).
 
-**Open it:** https://antisaint65-droid.github.io/echoflow/ (GitHub Pages must use *Source: GitHub Actions*) (Chrome on Android works best; tap ⋮ → *Add to Home screen* to install it like an app).
+- **Live app:** https://antisaint65-droid.github.io/echoflow/
+- **Repo:** https://github.com/antisaint65-droid/echoflow (public, deployed with GitHub Pages through GitHub Actions)
+- **Owner:** Shaun (GitHub `antisaint65-droid`)
+
+---
+
+## Quick start
+
+1. Open the link in **Chrome on Android**.
+2. Tap **⋮ → Add to Home screen** (or *Install app*) so it opens like a regular app, full screen and in landscape.
+3. A demo song loads the first time. Press play, then make it yours.
+
+**Updating:** new versions arrive on their own. Close the app completely and open it twice (the first open downloads the update, the second uses it). Reinstall from the home screen only if full screen misbehaves (Android reads the install settings once, at install time).
+
+## Your data and sharing
+
+- Everything is stored **only on the device** (browser storage). There is no account, server, telemetry or cloud sync.
+- Sharing the link gives each person their own separate studio. Nobody can see or change anyone else's songs.
+- App updates reach everyone who uses the link; they never touch saved songs.
+- Clearing Chrome's site data or uninstalling the app erases projects. **Export** songs you care about (Projects → export JSON, or WAV export for audio).
+- AI models download to each phone separately and run there.
+
+Browser storage keys: `echoflow.v1` (current song), `echoflow.projects.v2` (project list and *Recently deleted*), `echoflow.packages.v1` (your saved plugin packages), `echoflow.ui` (layout, zoom, gesture and screen settings), `echoflow.labs.v1`, `echoflow.security.v1`. Recorded audio, model files and the audit log live in IndexedDB.
 
 ## What's inside
 
@@ -14,18 +36,32 @@ A mobile-first music studio that runs entirely in the browser, with on-device AI
 - **Every Lab** has live recording (mic or a guitar through a USB-C interface: input gain, monitoring, count-in, click, live waveform), clip editing (trim, split, crop, fades, normalize, undo/redo, loop), a studio FX rack (EQ with cuts/shelves/bell, compressor with gain-reduction meter, amp & cab, ping-pong delay with damping, Hall/Plate/Room/Shimmer reverb, limiter with true-peak check) and **Move to DAW**.
 - **Arrangement assistant** in the DAW's AI Co-Writer tab: the lyric model reads your tracks and suggests a song layout.
 
-## Studio layout (landscape phones)
+## Studio layout (landscape)
 
-- **Landscape only, full screen.** The first tap goes full screen (turn it off in Settings). In portrait you get a "turn your phone sideways" screen. Installed from the home screen it always opens full screen in landscape.
-- **Left side bar = pages:** Instrument, MIDI, Effects, Plugins, Co-Writer. Tap to open a docked panel, tap again (or ×) to close it. Drag its edge to resize.
-- **Right side bar = settings & tools:** Settings, Library, Projects, Mixer, S Pen & gestures, Theme, Split, Quantize. These slide in over the timeline.
-- **Zoom:** pinch sideways for time, up/down for track height, − / Fit / + in the top bar, and a song overview strip under the timeline you can drag. Zoom is a CSS variable, so it doesn't re-render the song while you pinch.
-- **Sections & Focus:** tap Mark (⟦⟧) and drag, or drag across the ruler with the S Pen, to mark a section. Hold a section → **Focus** lifts just that part (and the tracks playing in it) into an uncluttered, looped workspace. **Done** puts it back at the same bars with your edits; **Cancel** restores it exactly.
-- **Gestures (configurable):** double-tap a clip to edit, triple-tap to duplicate, four taps to Focus; triple-tap a section to duplicate it. S Pen side-button taps have their own actions. Hold anything for a quick menu that opens out of the way; drag its top bar to move it, × closes it.
+- **Landscape only.** In portrait the studio shows a "turn your phone sideways" screen. The **AI Labs are the exception**: they're laid out for portrait, and in full screen the phone locks upright while a Lab is open and returns to landscape when you leave.
+- **Full screen:** the first tap of each visit asks for full screen (taps near the screen edges are ignored so the system bars stay reachable). If Android drops out of full screen — for example when you swipe up for Home — the app does **not** grab it back, so you can always leave. The **lock button** in the top bar turns full screen on and locks the orientation; tap it again to unlock. Auto full screen can be turned off in Settings.
+- **Side bars stay hidden** until you need them. Small tabs on the screen edge pop them out; they follow your finger and slide away with a swipe toward their edge. While a bar is out, the timeline is dimmed and shielded so it can't move; tap the dimmed area to close.
+- **Side placement follows the phone:** the bars go on the side away from Android's navigation and status bars, and switch when you turn the phone around. Settings → Screen can force *Left* or *Right*.
+- **Pages bar:** Instrument, MIDI, Effects, Plugins, Co-Writer. Opens as a panel you can resize by dragging its edge.
+- **Tools bar:** Settings, Library, Projects, Mixer (bottom sheet), S Pen & gestures, Theme, Split, Quantize.
+- **Top bar:** project menu, undo/redo, play/stop, record, metronome, loop, position, tempo, key, zoom (− / Fit / +), Mark, AI status, full-screen lock.
+- **Zoom:** pinch sideways for time, up/down for track height; − / Fit / + buttons; a song overview strip under the timeline that you can drag. Zoom uses CSS variables, so pinching doesn't re-render the song.
 
-## Look & fonts
+## Sections and Focus
 
-The UI follows the *Studio Records* DAW UI kit from Figma: flat charcoal surfaces (#16171B / #202125), white controls with a soft green glow, colored track edges, red record button and filled grey waveforms. All text uses **Lato** (SIL Open Font License, self-hosted; license in `fonts/`). The AI Labs switch to portrait.
+- Tap **Mark** and drag (or drag across the ruler with the S Pen) to mark a section. Sections are colored bars above the ruler.
+- Hold a section → **Focus** lifts just that part, and the tracks playing in it, into an uncluttered, looped workspace. Edits stay inside the section.
+- **Done** puts it back at the same bars with your changes. **Cancel** restores it exactly as it was.
+
+## Gestures (all configurable under S Pen & gestures)
+
+| Target | 2 taps | 3 taps | 4 taps | S Pen button tap | S Pen button double |
+|---|---|---|---|---|---|
+| Clip | Edit | Duplicate | Focus | Split | Delete |
+| Section | Zoom to it | Duplicate section | Focus | Loop it | — |
+| Empty lane | New clip | Paste | — | Mark | — |
+
+**Hold** anything to highlight it and open a quick menu out of the way of your work. Drag the menu by its top bar to move it (it remembers where you put it); it closes only with the **×** in its top-right corner.
 
 ## Plugins
 
@@ -36,9 +72,39 @@ All plugins are original Web Audio code (no third-party code, samples or impulse
 - **Sound Finder:** pick what you're working on and how it should feel; it ranks ready-made packages and single plugins.
 - **Packages:** 34 editable plugin chains (some include an instrument). Apply one, tweak any knob, then save it as your own package. Packages also work on the master bus.
 
+## Mixer
+
+Bottom sheet with one strip per track (pan knob, LED meter, fader, mute/solo) and a master strip with a needle VU meter. Each track has its own insert chain; the master bus has its own chain plus a safety limiter.
+
 ## Security
 
-See [SECURITY.md](SECURITY.md). Short version: models run only in sandboxed workers, can't touch your data or the network except approved, version-pinned model downloads, and every download/delete needs your approval. You can run a live self-test under *Settings → Security & privacy*.
+Full details in [SECURITY.md](SECURITY.md). Summary:
+
+- Static, browser-only app: no server, account, telemetry, analytics, cookies or third-party scripts and fonts.
+- Strict Content Security Policy; AI models run only in sandboxed Web Workers behind a deny-by-default network gateway.
+- Models are pinned to exact versions, SHA-256 checked before loading (fail-closed), and downloaded or deleted only after you approve a prompt.
+- Destructive actions need confirmation (irreversible ones need you to type `DELETE`); deleted projects go to *Recently deleted* first.
+- Hash-chained audit log and a live self-test under *Settings → Security & privacy*.
+- The app is not claimed to be invulnerable; SECURITY.md lists the known limits.
+
+## Look and fonts
+
+The look follows the free *Studio Records* "DAW Studio Recording UI Pack" community kit on Figma:
+
+- Charcoal surfaces: page `#16171B`, panels `#1B1C20`, cards `#202125`, raised `#26272C`, hairlines `rgba(255,255,255,.1)`.
+- White controls (sliders, knobs, selected tabs and chips) with a soft green glow `rgba(1,176,117,.3)`.
+- Track colors as card edges: vocal purple `#9747FF`, drums red `#FF5555`, keys/synth lime `#B3FF00`, bass amber `#F1B732` (plus `#FF8A3D`, `#1FC77E`, `#4FB3F6`, `#E356E3`). Older projects are recolored automatically.
+- Red record button `#FE4938`; meters go green `#01B075` → amber → red; filled grey waveforms; light grey MIDI notes.
+- Font: **Lato** for all text (SIL Open Font License, self-hosted; license in `fonts/`).
+- Layout is EchoFlow's own; only the look comes from the kit. The kit's landscape screen puts the transport at the bottom — EchoFlow keeps it at the top.
+
+## Troubleshooting
+
+- **A bar stays at the top in full screen:** uninstall the home-screen app and add it again from Chrome.
+- **Can't get out of the app:** swipe in from the edge to bring back Android's bars, then go Home. The app won't fight you for full screen.
+- **Changes don't show up:** close the app fully and open it twice.
+- **AI Lab is slow:** without WebGPU the models run on the CPU, single-threaded (GitHub Pages can't send the headers multi-threading needs). Lower the length or use the smaller model.
+- **No sound:** check the phone isn't on silent and tap play once (browsers need a tap before audio starts).
 
 ## How it's built
 
@@ -58,6 +124,8 @@ js/models.js          Model registry, capability detection, ModelLifecycleManage
 js/db.js              EchoFlowCacheDB (IndexedDB): recorded audio and the model download manifest
 workers/*.worker.js   One dedicated worker per model, plus a riff analyzer
 sw.js                 Offline app shell
+js/capture-worklet.js AudioWorklet that captures mic/interface input for recording
+fonts/                Lato (woff2) + SIL OFL license
 ```
 
 Notes:
@@ -66,3 +134,22 @@ Notes:
 - Workers are plain `.js` ES modules (not `.ts`) so the app runs on GitHub Pages with no build step.
 - GitHub Pages can't send the cross-origin isolation headers needed for multi-threaded WASM, so the CPU fallback runs single-threaded. WebGPU is unaffected.
 - MusicGen Small can't take audio as input; "match my riff" works by putting the detected key and tempo into the prompt.
+
+**Deploying:** push to `main` → the *Verified build and deploy* workflow builds `/vendor` and publishes to GitHub Pages. Bump `VERSION` in `sw.js` with each release so phones pick up the update.
+
+**Testing (development):** serve the folder locally (`python3 -m http.server`) and drive it with Playwright in a phone-sized landscape viewport; touch swipes are simulated with Chrome DevTools touch events. Offline renders check every plugin preset for silence, clipping and NaNs.
+
+## History (oldest first)
+
+- Started as a Claude artifact; moved to GitHub Pages. AI Labs (MusicGen, Mistral/Qwen lyrics, Whisper) running on the phone.
+- Zero-trust security architecture (CSP, worker gateway, pinned and hashed models, approvals, audit log).
+- Landscape studio overhaul — hidden side bars, smooth zoom, Sections & Focus, S Pen and tap gestures, floating hold menu, plugin engine (8 instruments, 20 effects, 34 packages, Sound Finder).
+- Full-screen and orientation handling (bars kept away from Android's system bars, lock button, never trapping the user); AI Labs open in portrait.
+- Visual redesigns (iZotope-style, then a matte-hardware look) and finally the *Studio Records* Figma kit with Lato. The Array font was removed and purged from the repo history.
+
+## Licenses
+
+- EchoFlow code and plugins: original work by the owner.
+- Lato: SIL Open Font License 1.1 (`fonts/Lato-OFL.txt`).
+- `@huggingface/transformers` and ONNX Runtime: Apache 2.0 (bundled at build time; see `sbom.cdx.json` on the live site).
+- AI model weights keep their own licenses, shown before each download.
