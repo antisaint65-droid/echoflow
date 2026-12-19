@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>EchoFlow DAW</title>
-<meta name="theme-color" content="#161925">
+<meta name="theme-color" content="#121418">
 <meta name="description" content="EchoFlow: a mobile music studio with on-device AI labs for MusicGen, lyrics and Whisper transcription.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -73,19 +73,25 @@ body{font-size:14px}
 /* rails */
 .rail{flex:none;width:54px;background:var(--s1);display:flex;flex-direction:column;gap:2px;padding:4px 3px;overflow-y:auto;scrollbar-width:none;z-index:8}
 .rail.L{border-right:1px solid var(--hair)}.rail.R{border-left:1px solid var(--hair)}
-.ldr{position:absolute;left:0;top:0;bottom:0;display:flex;z-index:16;transform:translateX(calc(-100% - 12px));transition:transform .24s cubic-bezier(.2,.8,.2,1);box-shadow:8px 0 28px #0009;padding-left:env(safe-area-inset-left);background:var(--s1)}
+.ldr{position:absolute;left:0;top:0;bottom:0;display:flex;z-index:16;transform:translateX(calc(-100% - 12px));transition:transform .24s cubic-bezier(.2,.8,.2,1);box-shadow:8px 0 28px #0009;background:var(--s1);touch-action:pan-y}
 .main.lopen .ldr{transform:none}
 .main:not(.popen) .panel{display:none}
-.rail.R{position:absolute;right:0;top:0;bottom:0;z-index:16;transform:translateX(calc(100% + 12px));transition:transform .24s cubic-bezier(.2,.8,.2,1);box-shadow:-8px 0 28px #0009;padding-right:env(safe-area-inset-right);width:calc(58px + env(safe-area-inset-right))}
+.rail.R{position:absolute;right:0;top:0;bottom:0;z-index:16;transform:translateX(calc(100% + 12px));transition:transform .24s cubic-bezier(.2,.8,.2,1);box-shadow:-8px 0 28px #0009;width:60px;touch-action:pan-y}
 .main.ropen .rail.R{transform:none}
 .etab{position:absolute;z-index:14;min-height:0;padding:0;border:0;background:color-mix(in srgb,var(--acc) 60%,var(--s2));color:#fff;opacity:.8;box-shadow:0 2px 10px #0007;transition:opacity .2s,transform .2s}
 .etab::before{content:'';position:absolute;inset:-12px}
 .etab .i{width:14px;height:14px}
-.etab.L{left:env(safe-area-inset-left);top:64%;width:16px;height:64px;border-radius:0 12px 12px 0}
-.etab.R{right:env(safe-area-inset-right);top:64%;width:16px;height:64px;border-radius:12px 0 0 12px}
+.etab.L{left:0;top:64%;width:16px;height:64px;border-radius:0 12px 12px 0}
+.etab.R{right:0;top:64%;width:16px;height:64px;border-radius:12px 0 0 12px}
 .etab.B{bottom:0;left:50%;width:80px;height:15px;margin-left:-40px;border-radius:12px 12px 0 0}
 .main.lopen .etab.L,.main.ropen .etab.R,body.mixup .etab.B{opacity:0;pointer-events:none}
 .swiping{transition:none!important}
+.scrim{position:absolute;inset:0;z-index:15;background:rgba(8,10,13,.55);opacity:0;pointer-events:none;transition:opacity .22s}
+.main.lopen .scrim,.main.ropen .scrim{opacity:1;pointer-events:auto;touch-action:none}
+.main.pulling .scrim{pointer-events:auto}
+.main.popen .scrim{background:rgba(8,10,13,.35)}
+.dbody{touch-action:pan-y}.etab{touch-action:none}
+.ov:not(.full):not(.bottom) .sh{touch-action:pan-y}.ov.bottom .sh{touch-action:pan-x}
 .rail button{flex:none;min-height:0;height:46px;padding:0;border:1px solid transparent;background:none;border-radius:11px;flex-direction:column;gap:1px;font-size:9.5px;font-weight:600;color:var(--dim);letter-spacing:.01em}
 .rail.R button{height:37px;font-size:9px}.rail.R button .i{width:17px;height:17px}
 .rail button .i{width:19px;height:19px}
@@ -197,7 +203,7 @@ body.marking .lane,body.marking .ruler{cursor:crosshair}
 </style>
 <div class="rotate" id="rotate" role="alert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg><h2 style="margin:0">Turn your phone sideways</h2><p class="hint" style="margin:0;max-width:300px">EchoFlow is built for landscape so the timeline, side bars and keyboard all fit.</p></div>
 <header class="top" id="top">
-  <button class="logo" id="projBtn" aria-label="Project menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#4B8BFF"/><stop offset="1" stop-color="#A74FFF"/></linearGradient></defs><path d="M3 19L12 4l9 15"/><path d="M8 19l4-6.5 4 6.5"/></svg></button>
+  <button class="logo" id="projBtn" aria-label="Project menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#00D2FF"/><stop offset="1" stop-color="#26C6DA"/></linearGradient></defs><path d="M3 19L12 4l9 15"/><path d="M8 19l4-6.5 4 6.5"/></svg></button>
   <div class="ttl" id="sub">EchoFlow</div>
   <div class="grp"><button class="ib" id="bUndo" aria-label="Undo"></button><button class="ib" id="bRedo" aria-label="Redo"></button></div>
   <div class="grp"><button class="ib play" id="bPlay" aria-label="Play"></button><button class="ib" id="bStop" aria-label="Stop"></button><button class="ib rec" id="bRec" aria-label="Record MIDI"></button><button class="ib" id="bMetro" aria-label="Metronome"></button><button class="ib" id="bLoop" aria-label="Loop"></button></div>
@@ -223,6 +229,7 @@ body.marking .lane,body.marking .ruler{cursor:crosshair}
     <div class="tlw"><div class="tl" id="tl"><div class="grid" id="grid"></div></div><div class="hov" id="hov"><span></span></div></div>
     <canvas class="ovw" id="ovw" aria-label="Song overview: drag to move around"></canvas>
   </div>
+  <div class="scrim" id="scrim" aria-hidden="true"></div>
   <nav class="rail R" id="rrail" aria-label="Settings and tools"></nav>
   <button class="etab L" id="tabL" aria-label="Show pages: instrument, MIDI, effects, plugins"></button>
   <button class="etab R" id="tabR" aria-label="Show settings and tools"></button>
@@ -439,6 +446,161 @@ body.light .kd::before{background:radial-gradient(circle at 50% 30%,#fff,#d7dbe6
 <input type="file" id="file" accept="audio/*" hidden>
 <div id="labs" hidden></div>
 
+<style id="theme">
+/* ===== Studio theme: flat, precise, low-glare chrome; live audio data is the brightest thing on screen ===== */
+:root{color-scheme:dark;--bg:#121418;--cv:#171A21;--s1:#1E222A;--s2:#252A34;--s3:#323846;--hair:#323846;--ink:#E6EAF0;--dim:#8B94A5;--off:#4A5262;
+ --acc:#26C6DA;--acc2:#00D2FF;--grad:#26C6DA;--rec:#EF4444;--solo:#F59E0B;--amber:#F59E0B;--mint:#10B981;--blue:#3B82F6;--ok:#10B981;--warn:#F59E0B}
+body.light{--acc:#0E9FB3;--acc2:#0E9FB3;--grad:#0E9FB3;--cv:#F4F6F9;--off:#A3ABB8}
+body{font-family:Inter,'SF Pro Text',Roboto,system-ui,sans-serif;font-variant-numeric:tabular-nums;background:var(--bg);letter-spacing:.005em}
+h1,h2,h3,.phd b,.fhd b,.ttl{font-family:Inter,'SF Pro Display',Roboto,system-ui,sans-serif;letter-spacing:0}
+output,.time,.pill input,.db,.pv,.syl,.eqr,.kn output,[data-grv]{font-variant-numeric:tabular-nums}
+button,.btn{border-radius:5px;background:var(--s2);border:1px solid var(--hair);box-shadow:none;transition:background .12s,border-color .12s,color .12s}
+button:active,.btn:active{background:var(--s3)}
+button:disabled{opacity:1;color:var(--off)}
+.cta{background:var(--acc)!important;color:#061317!important;border:0;font-weight:600}
+select,.in{border-radius:5px;background:var(--cv);border-color:var(--hair)}
+:focus-visible{outline:1px solid var(--acc);outline-offset:1px}
+.hint{color:var(--dim)}
+/* top utility bar */
+.top{background:var(--s2)!important;border-bottom:1px solid var(--hair);box-shadow:none}
+.top .ib,.logo{border-radius:5px;background:transparent;border-color:transparent;color:var(--dim)}
+.top .ib:active,.logo:active{background:var(--s3)}
+.ib.play{background:var(--acc)!important;color:#061317!important;border-radius:5px!important}
+.ib.on{background:color-mix(in srgb,var(--acc) 14%,transparent)!important;border-color:color-mix(in srgb,var(--acc) 50%,transparent)!important;color:var(--acc)!important}
+.ib.rec{color:var(--rec)}.ib.rec.on{background:var(--rec)!important;color:#fff!important;box-shadow:0 0 0 2px rgba(239,68,68,.25)}
+.time,.pill{border-radius:5px;background:var(--cv);border:1px solid var(--hair)}
+.time{color:var(--acc);font-weight:600;letter-spacing:.02em}
+.pill{font-weight:500;color:var(--dim)}.pill input,#keyTxt{color:var(--ink)}
+.aip{color:var(--ok)!important;background:transparent!important;border-color:color-mix(in srgb,var(--ok) 40%,transparent)!important}
+.aip i{box-shadow:none}
+.grp{border-right-color:var(--hair)}
+.zb{color:var(--ink)!important}
+.mline{height:1px;background:linear-gradient(90deg,#10B981 0 72%,#F59E0B 86%,#EF4444)}
+/* side bars & panels */
+.rail,.ldr,.panel{background:var(--s1)}
+.rail.L{border-right:1px solid var(--hair)}.rail.R{border-left:1px solid var(--hair)}
+.ldr{box-shadow:1px 0 0 var(--hair),12px 0 32px rgba(0,0,0,.45)}.rail.R{box-shadow:-1px 0 0 var(--hair),-12px 0 32px rgba(0,0,0,.45)}
+.rail button{border-radius:4px;color:var(--dim);position:relative;background:transparent;border-color:transparent}
+.rail button span{text-transform:uppercase;letter-spacing:.03em;font-size:8px;font-weight:600;white-space:nowrap}
+.rail.L{width:62px}
+.rail button.on{background:color-mix(in srgb,var(--acc) 10%,transparent);border-color:transparent;color:var(--acc)}
+.rail.L button.on::before{content:'';position:absolute;left:-3px;top:9px;bottom:9px;width:2px;background:var(--acc)}
+.rail.R button.on::before{content:'';position:absolute;right:-3px;top:9px;bottom:9px;width:2px;background:var(--acc)}
+.rsep{background:var(--hair)}
+.panel{border-right:1px solid var(--hair)}
+.phd{background:var(--s2);border-bottom:1px solid var(--hair);min-height:36px;padding-top:4px;padding-bottom:4px}
+.phd b{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--ink)}
+.phd b::before{content:'';display:inline-block;width:6px;height:6px;border-radius:1px;background:var(--acc);margin-right:8px;vertical-align:1px}
+.pgrip::after{background:var(--s3);width:3px}
+#drawer[data-pg="inst"],#drawer[data-pg="plug"]{--acc:#26C6DA;--acc2:#00D2FF}
+#drawer[data-pg="fx"]{--acc:#3B82F6;--acc2:#5AC8FA}
+#drawer[data-pg="midi"]{--acc:#5AC8FA;--acc2:#5AC8FA}
+#drawer[data-pg="lyr"]{--acc:#F59E0B;--acc2:#FBBF24}
+.etab{background:var(--s2);border:1px solid var(--hair);color:var(--acc);opacity:1;box-shadow:none}
+.etab.L{border-left:0}.etab.R{border-right:0}.etab.B{border-bottom:0}
+.etab:active{background:var(--s3)}
+/* timeline canvas */
+.tl,.tlw{background:var(--cv)}
+.head,.corner{background:var(--s1)}
+.row.sel .head{background:var(--s2)}
+.head::before{width:3px}
+.row{border-bottom:1px solid rgba(255,255,255,.035)}
+.row.rr{background:var(--s2);border-bottom:1px solid var(--hair)}
+.corner button{color:var(--dim)}
+.lane{background-image:linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px)}
+.ruler{background:linear-gradient(90deg,rgba(139,148,165,.45) 1px,transparent 1px) 0 100%/calc(var(--ppb)*4) 10px repeat-x,linear-gradient(90deg,rgba(139,148,165,.18) 1px,transparent 1px) 0 100%/var(--ppb) 5px repeat-x}
+.grid.z1 .ruler{background-size:calc(var(--ppb)*16) 10px,calc(var(--ppb)*4) 5px}
+.bn{color:var(--dim);font-size:10px;font-weight:500}
+.loop{background:color-mix(in srgb,var(--acc) 12%,transparent);border-radius:1px;border-top:2px solid var(--acc)}.loop.off{opacity:.35;border-top-color:var(--off)}
+.lh::after{background:var(--acc);width:3px;left:9.5px}
+.sec{border-radius:2px;background:color-mix(in srgb,var(--c) 14%,var(--s1));border:0;border-left:2px solid var(--c);font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:9px;color:var(--ink);line-height:15px}
+.clip{border-radius:3px;background:color-mix(in srgb,var(--c) 12%,#171A21);border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.clip.sel{box-shadow:0 0 0 1.5px var(--ink);z-index:2}
+.ch{background:color-mix(in srgb,var(--c) 30%,#1E222A);color:var(--ink);text-shadow:none;font-weight:600;letter-spacing:.01em}
+.clip svg{stroke:none;opacity:.95}
+.lyr{background:rgba(18,20,24,.88);border-radius:3px}
+.mk{border-left-color:var(--acc);background:rgba(18,20,24,.85)}
+.ph{background:var(--ink);width:1px}#phh{background:var(--acc)}
+.pl{border-radius:3px;background:var(--s2);color:var(--dim)}
+.pl.m.on{background:var(--rec);border-color:var(--rec);color:#fff}.pl.s.on{background:var(--solo);border-color:var(--solo);color:#120D02}
+.tn{color:var(--ink)}
+.msel{background:color-mix(in srgb,var(--acc) 12%,transparent);border-color:var(--acc)}.msel span{background:var(--s2);color:var(--acc);border:1px solid var(--acc)}
+.lanehl{border:1px dashed var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent);border-radius:3px}
+.fout{background:repeating-linear-gradient(135deg,rgba(0,0,0,.32) 0 6px,rgba(0,0,0,.16) 6px 12px)}
+.ovw{background:var(--s1);border-top:1px solid var(--hair)}
+.hov{background:var(--acc)}.hov span{background:var(--s2);color:var(--acc);border:1px solid var(--acc);border-radius:3px}
+@keyframes held{50%{box-shadow:0 0 0 2px var(--acc)}}
+.ghost{border:1px solid var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent);border-radius:4px}
+.fbar{background:var(--s2);border-bottom:1px solid var(--hair);box-shadow:inset 0 -2px 0 var(--acc)}
+.fbar .done{background:var(--ok);color:#04140E}
+/* hairline sliders */
+.mini{height:16px;background:linear-gradient(90deg,var(--c) var(--p),var(--s3) var(--p)) center/100% 2px no-repeat}
+.mini::-webkit-slider-thumb{width:11px;height:11px;background:var(--ink);box-shadow:0 0 0 2px var(--s1)}
+.sl input[type=range],.aig input[type=range],#sMaster,#tr,#pV{-webkit-appearance:none;appearance:none;height:20px;background:linear-gradient(var(--s3),var(--s3)) center/100% 2px no-repeat}
+.sl input[type=range]::-webkit-slider-thumb,.aig input[type=range]::-webkit-slider-thumb,#sMaster::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 35%,transparent)}
+.sl{font-size:12.5px}.sl span{color:var(--dim)}.sl output{color:var(--ink)}
+/* cards, chips, segmented pills */
+.card,.pkg,.pcard,.slot,details.snd{background:var(--s1);border:1px solid var(--hair);border-radius:5px}
+.card h3,.pkg h5{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:700}
+.card h3 small{text-transform:none;letter-spacing:0}
+.chip{border-radius:4px;background:var(--s2);border:1px solid var(--hair);color:var(--dim);font-weight:500}
+.chip.on{background:color-mix(in srgb,var(--acc) 12%,var(--s2));border-color:var(--acc);color:var(--ink)}
+.tchip{border-left:3px solid var(--c)}
+.seg,.ptabs{border-radius:5px;background:var(--cv);border:1px solid var(--hair)}
+.seg button.on,.ptabs button.on{background:var(--s3);color:var(--acc);font-weight:600}
+.ptabs button,.seg button{border-radius:3px;text-transform:uppercase;letter-spacing:.05em;font-size:11px}
+.fstep,.kgrp h4,.hubh,.grl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.tg.on{background:var(--acc);border-color:var(--acc);color:#061317}
+/* plugin faceplates: flat modules with one accent */
+.face{background:var(--s1);border:1px solid var(--hair);border-radius:5px}
+.fhd{background:var(--s2);border-bottom:1px solid var(--hair)}
+.fhd .gl,.instbtn .gl{background:transparent;color:var(--pc);border:1px solid var(--pc);border-radius:3px;letter-spacing:.08em}
+.fhd b{font-size:12.5px;font-weight:600}
+.kn:active{background:color-mix(in srgb,var(--pc) 8%,transparent)}
+.kd{width:36px;height:36px;background:conic-gradient(from -135deg,var(--pc) 0 calc(var(--n)*270deg),var(--s3) 0 270deg,transparent 0)}
+.kd::before{inset:2.5px;background:var(--s1);box-shadow:none}
+.kd::after{width:2px;height:9px;top:5px;margin-left:-1px;background:var(--ink);transform-origin:50% 13px}
+body.light .kd::before{background:var(--s1)}body.light .kd::after{background:var(--ink)}
+.kn b{text-transform:uppercase;letter-spacing:.05em;font-size:8.5px;color:var(--dim)}
+.kn output{color:var(--ink);font-size:11px;font-weight:600}
+.kopt b{text-transform:uppercase;letter-spacing:.05em;font-size:8.5px}
+.grm{height:4px;border-radius:1px;background:var(--cv)}.grm i{background:var(--warn)}
+.peq,.eqc{background:#121418;border-radius:3px;border:1px solid var(--hair)}
+.bandsel button{border-radius:3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+.slot{border-left:2px solid var(--pc)}.slot .pw{background:transparent}.slot .pw.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.slot .sn2 b{font-weight:600;font-size:12.5px}
+.pcard .gt{background:var(--s2);color:var(--pc);border:1px solid color-mix(in srgb,var(--pc) 55%,transparent);border-radius:3px}
+.pcard .add{background:transparent!important;color:var(--acc)!important;border:1px solid var(--acc)!important}
+.pchips span{border-radius:3px;background:var(--s2);border:1px solid color-mix(in srgb,var(--pc) 45%,transparent);font-weight:600}
+.pkg h5 .sc{color:var(--ok)}
+.instbtn{border-left:3px solid var(--pc)}
+.big button{border-left-width:3px;border-radius:5px}
+.eqr b{font-size:11px}
+/* instruments */
+.wk{background:#E6EAF0;border-radius:0 0 3px 3px;box-shadow:inset 0 -2px 0 #AEB6C2}
+.wk.dn{background:color-mix(in srgb,var(--c) calc(var(--v)*70%),#E6EAF0);box-shadow:inset 0 -2px 0 var(--c)}
+.bk{background:#20242C;border-radius:0 0 2px 2px;box-shadow:none}.bk.dn{background:color-mix(in srgb,var(--c) calc(var(--v)*80%),#20242C)}
+.pad{border-radius:5px;background:var(--s2);border:1px solid var(--hair)}
+.pad.hit{background:color-mix(in srgb,var(--c) 45%,var(--s2));box-shadow:inset 0 0 0 1px var(--c)}
+.note{border-radius:2px;box-shadow:none}.note.sel{box-shadow:0 0 0 1.5px var(--ink)}
+.keys{background:#D9DEE6}.key.blk{background:#20242C}
+.st{border-radius:2px;background:var(--cv)}.st.q{background:var(--s2)}
+/* overlays */
+.ov .sh{background:var(--s1);border:1px solid var(--hair)}
+.ov:not(.full):not(.bottom) .sh{border-radius:0;border-right:0;border-top:0;border-bottom:0}
+.ov.bottom .sh{border-radius:8px 8px 0 0!important}
+.shh h2{font-size:12px!important;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.fm{background:var(--s1);border:1px solid var(--hair);border-radius:5px;box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:none}
+.fmh{background:var(--s2);border-bottom:1px solid var(--hair);border-radius:5px 5px 0 0}
+.fmb button{border-radius:4px}
+.toast{background:var(--s2);color:var(--ink);border:1px solid var(--hair);border-left:2px solid var(--acc);border-radius:4px;font-weight:500;font-size:13px}
+.strip{background:var(--s1);border-radius:3px;border-top:2px solid var(--c)}
+.knob{background:var(--s2);border:2px solid var(--s3)}.knob i::after{background:var(--c);width:2px;margin-left:-1px}
+.fad{accent-color:var(--acc)}
+.li{border-radius:5px;background:var(--s1)}.li .add{background:var(--acc)!important;color:#061317}
+.pc{border-radius:5px;background:var(--s1)}
+.rotate svg{color:var(--acc)}
+</style>
 <script type="module" src="js/daw.js"></script>
 <script type="module" src="js/labs.js"></script>
 </body>
