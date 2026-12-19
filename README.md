@@ -43,7 +43,7 @@ Browser storage keys: `echoflow.v1` (current song), `echoflow.projects.v2` (proj
   - **Remove noise:** a spectral gate. It learns hiss, hum and room noise from the take's quietest moments, then turns that noise down by 6–30 dB while keeping anything that rises above it; *Sensitivity* sets how strict it is. If the take has no quiet moment, it changes nothing and asks for a second of silence before playing.
   - **Tighten timing:** finds each strum (spectral flux, refined on the waveform), fits the beat grid at the song's tempo (or a detected/typed tempo) and nudges each strum part of the way toward its grid line — never more than 80 ms — with short crossfades. Grid: 1/4, 1/8 or 1/16 notes; *Strength* 10–100%. It doesn't fix wrong notes.
 - **Studio server (MusicGen Lab, optional):** bigger models on a free Google Colab GPU, or later your own PC. Open `notebooks/EchoFlow_Studio_Server.ipynb` in Colab (button in the app), tap ▶, then tap **Connect EchoFlow**. The notebook installs `server/studio_server.py` (FastAPI) and opens a temporary HTTPS Cloudflare tunnel with a random passcode.
-  - **Generate (Medium):** MusicGen Medium from the prompt, up to 30 s.
+  - **From prompt only:** MusicGen Medium from the text prompt alone (does not hear the take), up to 30 s.
   - **Continue my riff:** sends the last 10 s of the take; MusicGen Medium keeps playing from it.
   - **Follow my melody:** MusicGen Melody arranges around the tune of up to 30 s of the take.
   - **Isolate guitar:** Demucs (htdemucs_6s) guitar stem, optionally with stationary noise reduction (up to 3 min).

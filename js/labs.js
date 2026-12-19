@@ -604,13 +604,13 @@ function studioUI() {
   return `<section class="card ai"><div class="ch3"><h3>${ic('server')} Studio server</h3><small class="hint">${esc(new URL(c.url).hostname.split('.')[0])}${c.gpu ? ' · ' + esc(c.gpu) : ''}</small></div>
   <div class="aig">${range('srvSec', 'Length', 5, 30, 1, sec, sec + ' s')}</div>
   <h4 class="h4">Make music</h4>
-  <div class="brow"><button class="cta" id="srvGen"${dis(false)}>${ic('spark')} Generate (Medium)</button><button id="srvCont"${dis(true)}>Continue my riff</button><button id="srvMel"${dis(true)}>Follow my melody</button></div>
+  <div class="brow"><button class="cta" id="srvGen"${dis(false)}>${ic('spark')} From prompt only</button><button id="srvCont"${dis(true)}>Continue my riff</button><button id="srvMel"${dis(true)}>Follow my melody</button></div>
   <h4 class="h4">Fix &amp; split the active take</h4>
   <div class="brow"><button id="srvIso"${dis(true)}>Isolate guitar</button><button id="srvStems"${dis(true)}>Split into stems</button></div>
   <label class="ck"><input type="checkbox" id="srvDn"${p.srvDn !== false ? ' checked' : ''}> Also remove steady noise when isolating</label>
   ${busy ? '<div class="brow"><button id="srvStop">Stop</button></div>' : ''}
   <div class="prog"><i id="srvBar"></i></div><div class="stat" id="srvStat">${esc(W.srvMsg || '')}</div>
-  <p class="note2">Uses the prompt, guidance and temperature from the MusicGen card above. <b>Continue</b> sends the last 10 s of the take and keeps playing from it; <b>Follow my melody</b> builds an arrangement around the tune of up to 30 s. <b>Isolate guitar</b> pulls the guitar away from room noise, voices and other sounds (up to 3 min); <b>Split into stems</b> makes drums, bass, guitar, piano, vocals and other (up to 1 min). Results come back as new takes.</p>
+  <p class="note2">Uses the prompt, guidance and temperature from the MusicGen card above — describe the sound you want back (e.g. “acoustic guitar, warm, fingerpicked”), because a drum prompt gives you drums. <b>From prompt only</b> doesn't hear your take. <b>Continue</b> sends the last 10 s of the take and keeps playing from it; <b>Follow my melody</b> builds an arrangement around the tune of up to 30 s. <b>Isolate guitar</b> pulls the guitar away from room noise, voices and other sounds (up to 3 min); <b>Split into stems</b> makes drums, bass, guitar, piano, vocals and other (up to 1 min). Results come back as new takes.</p>
   <div class="brow"><button id="srvCheck"${busy ? ' disabled' : ''}>Check connection</button><button id="srvOff"${busy ? ' disabled' : ''}>Disconnect</button></div></section>`;
 }
 function srvStat(txt, err) { W.srvMsg = txt; const s = $('#srvStat'); if (s) { s.textContent = txt; s.className = 'stat' + (err ? ' err' : ''); } }

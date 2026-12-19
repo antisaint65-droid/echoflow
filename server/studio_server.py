@@ -28,7 +28,9 @@ def musicgen(kind):
     if name not in _models:
         from transformers import AutoProcessor, MusicgenForConditionalGeneration, MusicgenMelodyForConditionalGeneration
         cls = MusicgenMelodyForConditionalGeneration if kind == 'melody' else MusicgenForConditionalGeneration
-        _models[name] = (AutoProcessor.from_pretrained(name), cls.from_pretrained(name, torch_dtype=DT).to(DEV).eval())
+        m = cls.from_pretrained(name, torch_dtype=DT).to(DEV).eval()
+        m.audio_encoder.to(torch.float32)  # EnCodec in half precision crackles and distorts; the decoder stays fast in fp16
+        _models[name] = (AutoProcessor.from_pretrained(name), m)
     return _models[name]
 def demucs():
     if 'demucs' not in _models:
@@ -49,6 +51,9 @@ def wav_bytes(t, sr):
     a = np.clip(a / max(1.0, float(np.abs(a).max()) / 0.98), -1, 1).T
     b = io.BytesIO(); sf.write(b, a, sr, format='WAV', subtype='PCM_16'); return b.getvalue()
 
+def prep(inp):  # the riff audio goes to EnCodec (fp32); chroma and text features go to the fp16 decoder
+    return {k: (v.to(DEV, torch.float32 if k == 'input_values' else DT) if v.dtype.is_floating_point else v.to(DEV)) for k, v in inp.items()}
+
 # ---------- jobs ----------
 JOBS, QUEUE, CV = {}, [], threading.Condition()
 def run(job):
@@ -65,7 +70,7 @@ def run(job):
             inp = proc(audio=a, sampling_rate=sr, text=[prompt or 'continue this guitar riff'], padding=True, return_tensors='pt')
         else:
             inp = proc(text=[prompt or 'acoustic guitar'], padding=True, return_tensors='pt')
-        inp = {k: (v.to(DEV, DT) if v.dtype.is_floating_point else v.to(DEV)) for k, v in inp.items()}
+        inp = prep(inp)
         with torch.inference_mode():
             y = m.generate(**inp, do_sample=True, guidance_scale=guidance, temperature=temp, max_new_tokens=int(secs * 50))
         out['audio'] = wav_bytes(y[0], sr)
@@ -73,7 +78,7 @@ def run(job):
         proc, m = musicgen('melody'); sr = m.config.audio_encoder.sampling_rate
         a = load(raw, sr, True)[0][: int(sr * 30)].numpy()
         inp = proc(audio=a, sampling_rate=sr, text=[prompt or 'full band arrangement'], padding=True, return_tensors='pt')
-        inp = {k: (v.to(DEV, DT) if v.dtype.is_floating_point else v.to(DEV)) for k, v in inp.items()}
+        inp = prep(inp)
         with torch.inference_mode():
             y = m.generate(**inp, do_sample=True, guidance_scale=guidance, temperature=temp, max_new_tokens=int(secs * 50))
         out['audio'] = wav_bytes(y[0], sr)
