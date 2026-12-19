@@ -43,8 +43,16 @@ export function caps() {
   return capsP;
 }
 
+// If the page dies while a model is loading (Chrome's "Aw, Snap!" when the tab runs out of memory), nothing in the
+// app gets to see an error. A marker set before each load and cleared after it tells us on the next start.
+const LOADING = 'echoflow.loadingModel';
+export const crashedWhileLoading = (() => { try { const k = localStorage.getItem(LOADING); localStorage.removeItem(LOADING); return k; } catch (e) { return null; } })();
+if (crashedWhileLoading === 'ministral') { try { localStorage.setItem('echoflow.ministralFailed2', '1'); } catch (e) { } }
+const markLoading = key => { try { key ? localStorage.setItem(LOADING, key) : localStorage.removeItem(LOADING); } catch (e) { } };
+
 export async function resolveLLM(pref) {
-  if (pref === 'ministral' || pref === 'qwen') return pref;
+  if (pref === 'qwen') return pref;
+  if (pref === 'ministral') return localStorage.getItem('echoflow.ministralFailed2') === '1' ? 'qwen' : pref;
   const c = await caps();
   // v2 key: older builds also set the flag after a dropped download, so those stale flags are ignored.
   const broken = localStorage.getItem('echoflow.ministralFailed2') === '1';
@@ -185,7 +193,8 @@ class ModelLifecycleManager {
     s.status = 'loading'; s.model = key; this.emit();
     try {
       const expect = (await db.hashesFor(M.id)).map(h => ({ url: h.url, sha256: h.sha256 }));
-      const r = await this.call(kind, 'load', { model: key, pref, expect, verify: settings.verifyOnLoad }, { onProgress, stallMs: 300000 });
+      markLoading(key);
+      const r = await this.call(kind, 'load', { model: key, pref, expect, verify: settings.verifyOnLoad }, { onProgress, stallMs: 300000 }).finally(() => markLoading(null));
       Object.assign(s, { status: 'ready', mb, device: r.device, dtype: r.dtype, pref, last: Date.now() });
       if (r.verified) audit('integrity.ok', { model: M.id, files: r.verified });
       audit('model.ready', { model: M.id, device: r.device });
@@ -221,6 +230,12 @@ onSettings(() => mlm.reconfigure());
 
 export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperature = 0.8, pref = 'auto', onToken, onProgress }) {
   const key = await resolveLLM(pref);
+  if (pref === 'ministral' && key === 'qwen') {
+    const note = 'Written by the Lite model: Ministral crashed the browser while loading last time (it’s too big for this phone’s browser memory). To retry it, switch Model to Auto and back to Ministral.';
+    if (onProgress) onProgress({ stage: 'fallback', message: note });
+    const r = await mlm.ensure('llm', 'qwen', null, onProgress).then(() => mlm.call('llm', 'generate', { messages, maxTokens, maxLines, temperature }, { onToken, onProgress, stallMs: 120000 }));
+    return { ...r, note };
+  }
   const go = async k => {
     await mlm.ensure('llm', k, null, onProgress);
     return mlm.call('llm', 'generate', { messages, maxTokens, maxLines, temperature }, { onToken, onProgress, stallMs: 120000 });

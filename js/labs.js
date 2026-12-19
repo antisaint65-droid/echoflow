@@ -896,7 +896,7 @@ async function lyRun(kind) {
     else if (kind === 'rhyme') { lines = filled.slice(); lines[lines.length - 1] = out[0]; }
     else lines = out;
     EF.setLyrics(lines.slice(0, 4));
-    W.lyMsg = `Done on ${r.device === 'webgpu' ? 'GPU' : 'CPU'}.`; W.lyOut = '';
+    W.lyMsg = r.note || `Done on ${r.device === 'webgpu' ? 'GPU' : 'CPU'}.`; W.lyOut = '';
   } catch (e) {
     if (e.code !== 'unloaded') W.lyMsg = friendly(e);
   } finally { W.busy.lyrics = false; if (L.cur === 'lyrics') render(); }

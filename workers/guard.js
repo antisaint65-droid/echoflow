@@ -42,13 +42,13 @@ self.fetch = async (input, init = {}) => {
   const res = await realFetch(input, { ...init, method, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'follow', cache: 'no-store' });
   const u = new URL(url, self.location.href);
   if (u.hostname === 'huggingface.co' && res.ok && res.body && /\.(onnx|onnx_data)$/i.test(u.pathname)) {
-    // Fingerprint every weight file as it downloads (stream tee, no second copy in memory).
-    const [a, b] = res.body.tee();
-    (async () => {
-      const s = new Sha256(), r = b.getReader();
-      for (; ;) { const { done, value } = await r.read(); if (done) break; s.update(value); }
-      postMessage({ type: 'hash', url: u.href, sha256: s.hex(), size: s.total });
-    })().catch(() => { });
+    // Fingerprint every weight file as it downloads, hashing each chunk as it passes through. (A tee() here let the
+    // hashing side fall behind on multi-GB files and pile up a second copy of the download in memory.)
+    const s = new Sha256();
+    const a = res.body.pipeThrough(new TransformStream({
+      transform(chunk, ctl) { s.update(chunk); ctl.enqueue(chunk); },
+      flush() { postMessage({ type: 'hash', url: u.href, sha256: s.hex(), size: s.total }); }
+    }));
     return new Response(a, { status: res.status, statusText: res.statusText, headers: res.headers });
   }
   return res;
