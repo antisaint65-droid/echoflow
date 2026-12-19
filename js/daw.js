@@ -485,7 +485,7 @@ function initTop(){
   $('#bLoop').onclick=()=>{S.loop=!S.loop;renderTransport();if(playing)relocate(curPos());save()};
   $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
   $('#bMark').onclick=()=>{ui.mark=!ui.mark;renderMark();if(ui.mark)toast('Drag across the timeline to mark a section')};
-  $('#bFull').onclick=()=>isFull()?exitFull():goFull();
+  $('#bFull').onclick=()=>{if(isFull()){ui.fullOff=true;exitFull()}else{ui.fullOff=false;goFull()}};
   $('#projBtn').onclick=()=>openSheet('project');
   $('#aiPill').onclick=()=>{location.hash='#/lab/musicgen'};
   $('#bpm').addEventListener('change',e=>setBpm(+e.target.value));
@@ -1794,7 +1794,9 @@ function start(d){
   hist=[JSON.stringify(S)];hi=0;saveNow();
   renderPanelShell();renderAll();ensureBuffers();renderMark();renderFullBtn();
   addEventListener('pointerdown',()=>{if(S)initAudio()},{once:true});
-  let fullTried=false;const tryFull=()=>{if(!fullTried&&ui.autoFull!==false&&!isFull()){fullTried=true;goFull()}};addEventListener('click',tryFull,true);addEventListener('touchend',tryFull,true);
+  // Keep asking on each real tap until Android grants full screen (a scroll/swipe doesn't count as a tap); ask again after returning from another app.
+  let fullBusy=false;const tryFull=()=>{if(fullBusy||ui.fullOff||ui.autoFull===false||isFull())return;fullBusy=true;goFull().finally(()=>{fullBusy=false})};
+  addEventListener('click',tryFull,true);addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')tryFull()},true);addEventListener('keydown',tryFull,true);
   document.addEventListener('fullscreenchange',()=>{renderFullBtn();afterResize()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ctx&&ctx.state!=='running')ctx.resume()});
   addEventListener('resize',()=>{renderPanelShell();applyZoomVars();afterResize()});
