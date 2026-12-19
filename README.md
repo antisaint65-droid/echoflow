@@ -25,7 +25,7 @@ A mobile-first music studio that runs entirely in the browser, with on-device AI
 
 ## Look & fonts
 
-The UI follows the SonoGraph matte-black hardware design tokens (matte chassis, warm glowing rotary rings, backlit pads, vertical-bar waveforms, arc VU meter). All text uses **Red Hat Display** (SIL Open Font License); section titles use a heavy, wide-tracked, line-sliced style of it. License texts are in `fonts/`. The AI Labs switch to portrait.
+The UI follows the *Studio Records* DAW UI kit from Figma: flat charcoal surfaces (#16171B / #202125), white controls with a soft green glow, colored track edges, red record button and filled grey waveforms. All text uses **Lato** (SIL Open Font License, self-hosted; license in `fonts/`). The AI Labs switch to portrait.
 
 ## Plugins
 
