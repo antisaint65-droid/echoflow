@@ -796,6 +796,7 @@ function progressTo(prefix) {
     const bar = $('#' + prefix + 'Bar'), st = $('#' + prefix + 'Stat');
     let txt = '', pct = null;
     if (m.stage === 'download' && m.total) { pct = m.loaded / m.total * 100; txt = `Downloading model · ${mb(m.loaded)} / ${mb(m.total)} MB (one time only)`; }
+    else if (m.stage === 'verify' && m.total) { pct = m.loaded / m.total * 100; txt = `Checking model files · ${Math.round(pct)}%`; }
     else if (m.stage === 'loading') txt = `Loading model on ${m.device === 'webgpu' ? 'GPU' : 'CPU'}…`;
     else if (m.stage === 'gen') { pct = m.step / m.total * 100; txt = `Generating · ${Math.round(pct)}%`; }
     else if (m.stage === 'fallback') txt = m.message;
@@ -1126,7 +1127,7 @@ root.addEventListener('change', e => {
   if (el.id === 'mgRandSeed') { p.mgRandSeed = el.checked; persist(); render(); return; }
   if (el.id === 'mgInject') { p.mgInject = el.checked; persist(); const f = $('#mgFull'); if (f) f.textContent = mgPromptFull() || '—'; return; }
   if (el.id === 'mgUseRiff') { p.mgUseRiff = el.checked; persist(); const f = $('#mgFull'); if (f) f.textContent = mgPromptFull() || '—'; return; }
-  if (el.id === 'llmSel') { p.llm = el.value; if (el.value === 'ministral') localStorage.removeItem('echoflow.ministralFailed'); mlm.unload('llm'); persist(); return; }
+  if (el.id === 'llmSel') { p.llm = el.value; if (el.value === 'ministral') localStorage.removeItem('echoflow.ministralFailed2'); mlm.unload('llm'); persist(); return; }
   if (el.id === 'whSel') { p.wh = el.value; persist(); return; }
   if (el.id === 'layer') { l.layer = el.value || null; persist(); if (W.pv) play(); return; }
   if (el.id === 'monitor') { p.monitor = el.checked; persist(); if (el.checked && !R.stream) ensureInput().then(updRec).catch(er => recMsg('Microphone permission was blocked.', true)); else setMonitor(el.checked); return; }

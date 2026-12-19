@@ -46,7 +46,8 @@ export function caps() {
 export async function resolveLLM(pref) {
   if (pref === 'ministral' || pref === 'qwen') return pref;
   const c = await caps();
-  const broken = localStorage.getItem('echoflow.ministralFailed') === '1';
+  // v2 key: older builds also set the flag after a dropped download, so those stale flags are ignored.
+  const broken = localStorage.getItem('echoflow.ministralFailed2') === '1';
   return (!broken && c.webgpu && c.fp16 && c.mem >= 6) ? 'ministral' : 'qwen';
 }
 
@@ -108,7 +109,7 @@ class ModelLifecycleManager {
     if (m.type === 'hash') { this.recordHash(m); return; }
     const p = s.pending.get(m.id);
     if (!p) return;
-    p.touch();
+    p.touch(m);
     if (m.type === 'progress') p.onProgress && p.onProgress(m);
     else if (m.type === 'token') p.onToken && p.onToken(m);
     else if (m.type === 'done') { p.end(); s.pending.delete(m.id); p.res(m); this.emit(); }
@@ -137,11 +138,16 @@ class ModelLifecycleManager {
     const s = this.slot(kind);
     const id = ++s.seq;
     return new Promise((res, rej) => {
-      let stall = 0;
-      const hard = setTimeout(() => this.abort(kind, 'timeout'), settings.aiMaxMinutes * 60000);
-      const touch = () => { clearTimeout(stall); stall = setTimeout(() => this.abort(kind, 'stall'), stallMs); };
+      let stall = 0, hard = 0;
+      // The time limit counts AI work only. Downloading or checking model files (a 3 GB model can take well over
+      // the limit on phone Wi-Fi) restarts it; the stall timer still stops a download that stops making progress.
+      const startHard = () => { clearTimeout(hard); hard = setTimeout(() => this.abort(kind, 'timeout'), settings.aiMaxMinutes * 60000); };
+      const touch = m => {
+        clearTimeout(stall); stall = setTimeout(() => this.abort(kind, 'stall'), stallMs);
+        if (m && (m.stage === 'download' || m.stage === 'verify')) startHard();
+      };
       const end = () => { clearTimeout(stall); clearTimeout(hard); };
-      touch();
+      startHard(); touch();
       s.pending.set(id, { res, rej, onProgress, onToken, touch, end });
       s.w.postMessage({ id, type, ...payload }, transfer || []);
       this.emit();
@@ -221,8 +227,11 @@ export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperat
   };
   try { return await go(key); }
   catch (e) {
-    if (key !== 'ministral' || ['cancelled', 'unloaded', 'denied', 'offline', 'integrity', 'timeout', 'engine'].includes(e.code)) throw e;
-    localStorage.setItem('echoflow.ministralFailed', '1');
+    // Only a device problem (no WebGPU, out of memory, crash) means Ministral can't run here. A dropped or slow
+    // download is not: keep Ministral so the next try can finish it, instead of switching to Lite for good.
+    const netErr = e.code === 'net' || e.code === 'stall' || /fetch|network|load failed|connection|gateway/i.test(String(e.message));
+    if (key !== 'ministral' || netErr || ['cancelled', 'unloaded', 'denied', 'offline', 'integrity', 'timeout', 'engine'].includes(e.code)) throw e;
+    localStorage.setItem('echoflow.ministralFailed2', '1');
     if (onProgress) onProgress({ stage: 'fallback', message: 'Ministral couldn’t run on this device, so the Lite model is taking over.' });
     mlm.unload('llm');
     return go('qwen');
