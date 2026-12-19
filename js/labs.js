@@ -392,6 +392,7 @@ function edit(kind) {
     l.takes.splice(l.takes.indexOf(t) + 1, 0, b);
     db.putAudio('take-' + b.id, b.buf).catch(() => { });
   } else if (kind === 'crop') {
+    if (t.trimS < 0.01 && t.trimE > t.buf.duration - 0.01) { toast('Drag the white handles at the ends of the waveform first — Crop keeps what\u2019s between them'); return; }
     snap();
     const s = t.trimS;
     replaceBuf(t, sliceBuf(t.buf, t.trimS, t.trimE));
@@ -752,6 +753,8 @@ function mstHTML() {
 }
 function render() {
   const n = L.cur, l = lab(n);
+  // keep the reader's place: rebuilding the page must not jump back to the top
+  const old = $('#lbody'), keep = old && W.lastLab === n ? old.scrollTop : 0; W.lastLab = n;
   root.innerHTML = `<header class="labhd">
     <div class="r"><button class="ib" id="lBack" aria-label="Back to DAW">${ic('back')}</button><h1>${LABS[n].title}</h1><button class="ib" id="lModels" aria-label="AI models and storage">${ic('chip')}</button></div>
     <div class="ltab" role="tablist">${Object.entries(LABS).map(([k, v]) => `<button data-lab="${k}" class="${k === n ? 'on' : ''}" role="tab">${v.tab}</button>`).join('')}</div>
@@ -769,7 +772,8 @@ function render() {
     <select id="target" aria-label="Destination track"><option value="new">New track</option><option value="selected"${l.target === 'selected' ? ' selected' : ''}>Selected track</option></select>
     <button class="cta" id="moveDaw">${ic('move')} Move to DAW</button>
   </footer>`;
-  requestAnimationFrame(() => { drawWave(); drawEq(); });
+  const nb = $('#lbody'); if (nb && keep) nb.scrollTop = keep;
+  requestAnimationFrame(() => { if (nb && keep && Math.abs(nb.scrollTop - keep) > 2) nb.scrollTop = keep; drawWave(); drawEq(); });
   loop();
 }
 
