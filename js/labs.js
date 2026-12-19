@@ -523,14 +523,15 @@ function eqDown(e) {
 
 /* ---------------- Lab panels ---------------- */
 const keyWords = k => { const [r, q] = String(k || '').split(' '); return r ? r + (q === 'Maj' ? ' major' : ' minor') : ''; };
-function mgPromptFull() {
+// hearsAudio: the Studio server's Continue/Follow jobs hear the take, so they get no "accompany" wording
+function mgPromptFull(hearsAudio) {
   const p = L.prefs, s = (p.mgPrompt || '').trim();
   if (!s) return '';
   const add = [];
   if (p.mgUseRiff && W.riff) {
     if (W.riff.key) add.push('in ' + keyWords(W.riff.key));
     if (W.riff.bpm) add.push(W.riff.bpm + ' bpm');
-    add.push('to accompany an electric guitar riff');
+    if (!hearsAudio) add.push('to accompany my riff');
   } else if (p.mgInject) add.push(EF.bpm() + ' bpm', 'in ' + keyWords(EF.key()));
   return add.length ? s + ', ' + add.join(', ') : s;
 }
@@ -611,7 +612,7 @@ function studioUI() {
   <label class="ck"><input type="checkbox" id="srvDn"${p.srvDn !== false ? ' checked' : ''}> Also remove steady noise when isolating</label>
   ${busy ? '<div class="brow"><button id="srvStop">Stop</button></div>' : ''}
   <div class="prog"><i id="srvBar"></i></div><div class="stat" id="srvStat">${esc(W.srvMsg || '')}</div>
-  <p class="note2">Uses the prompt, guidance and temperature from the MusicGen card above — describe the sound you want back (e.g. “acoustic guitar, warm, fingerpicked”), because a drum prompt gives you drums. <b>From prompt only</b> doesn't hear your take. <b>Continue</b> sends the last 10 s of the take and keeps playing from it; <b>Follow my melody</b> builds an arrangement around the tune of up to 30 s. <b>Isolate guitar</b> pulls the guitar away from room noise, voices and other sounds (up to 3 min); <b>Split into stems</b> makes drums, bass, guitar, piano, vocals and other (up to 1 min). Results come back as new takes.</p>
+  <p class="note2">Uses the prompt, guidance and temperature from the MusicGen card above — describe the sound you want back the way you'd label a recording (e.g. “warm acoustic guitar, fingerpicked, soft”) rather than as a request — the model reads it as a description, and a drum prompt gives you drums. Guidance around 3 sounds most natural. <b>From prompt only</b> doesn't hear your take. <b>Continue</b> sends the last 10 s of the take and keeps playing from it; <b>Follow my melody</b> builds an arrangement around the tune of up to 30 s. <b>Isolate guitar</b> pulls the guitar away from room noise, voices and other sounds (up to 3 min); <b>Split into stems</b> makes drums, bass, guitar, piano, vocals and other (up to 1 min). Results come back as new takes.</p>
   <div class="brow"><button id="srvCheck"${busy ? ' disabled' : ''}>Check connection</button><button id="srvOff"${busy ? ' disabled' : ''}>Disconnect</button></div></section>`;
 }
 function srvStat(txt, err) { W.srvMsg = txt; const s = $('#srvStat'); if (s) { s.textContent = txt; s.className = 'stat' + (err ? ' err' : ''); } }
@@ -623,7 +624,7 @@ async function srvConnectUI(url, key) {
 async function srvRun(kind) {
   const n = 'musicgen', t = active(n), p = L.prefs, l = lab(n);
   if (W.srv) return;
-  const sec = p.srvSec ?? 15, prompt = mgPromptFull() || (p.mgPrompt || '').trim();
+  const sec = p.srvSec ?? 15, prompt = mgPromptFull(kind === 'continue' || kind === 'melody') || (p.mgPrompt || '').trim();
   const params = { prompt, seconds: sec, guidance: p.mgGuid, temperature: p.mgTemp };
   let wav = null, len = 0;
   if (kind !== 'generate') {
