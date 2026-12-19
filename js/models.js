@@ -8,7 +8,7 @@ import { settings, onSettings, audit, authorize } from './security.js';
 // Trusted registry: publisher, repository and an immutable commit. Updating a model = editing this list in a
 // reviewed app update; nothing updates silently.
 // Keep in step with VERSION in sw.js; shown in the Labs so it's clear which build a phone is running.
-export const APP_VERSION = 'v24';
+export const APP_VERSION = 'v25';
 
 export const MODELS = {
   musicgen: { id: 'Xenova/musicgen-small', rev: '6a8096dabfff72909ef5eae41461408e29ae20fd', publisher: 'Xenova (Hugging Face)', license: 'CC-BY-NC-4.0 (non-commercial use only)', label: 'MusicGen Small', kind: 'musicgen', approx: { gpu: 1250, wasm: 660 }, note: 'Audio stems, 4–12 s' },
@@ -52,15 +52,19 @@ export function caps() {
 const LOADING = 'echoflow.loadingModel';
 export const crashedWhileLoading = (() => { try { const k = localStorage.getItem(LOADING); localStorage.removeItem(LOADING); return k; } catch (e) { return null; } })();
 if (crashedWhileLoading === 'ministral') { try { localStorage.setItem('echoflow.ministralFailed2', '1'); } catch (e) { } }
+if (crashedWhileLoading === 'qwen15') { try { localStorage.setItem('echoflow.qwen15Crashed', '1'); } catch (e) { } }
 const markLoading = key => { try { key ? localStorage.setItem(LOADING, key) : localStorage.removeItem(LOADING); } catch (e) { } };
 
+// Lyrics models from biggest to smallest. A model that crashed the tab while loading is skipped from then on,
+// until it's picked again in the Model menu.
+const LADDER = ['ministral', 'qwen15', 'qwen'];
+const crashed = k => k === 'ministral' ? localStorage.getItem('echoflow.ministralFailed2') === '1' : k === 'qwen15' ? localStorage.getItem('echoflow.qwen15Crashed') === '1' : false;
+const fitFrom = k => LADDER.slice(LADDER.indexOf(k)).find(x => !crashed(x)) || 'qwen';
+
 export async function resolveLLM(pref) {
-  if (pref === 'qwen' || pref === 'qwen15') return pref;
-  if (pref === 'ministral') return localStorage.getItem('echoflow.ministralFailed2') === '1' ? 'qwen15' : pref;
+  if (LADDER.includes(pref)) return fitFrom(pref);
   const c = await caps();
-  // v2 key: older builds also set the flag after a dropped download, so those stale flags are ignored.
-  const broken = localStorage.getItem('echoflow.ministralFailed2') === '1';
-  return (!broken && c.webgpu && c.fp16 && c.mem >= 6) ? 'ministral' : c.mem >= 6 ? 'qwen15' : 'qwen';
+  return fitFrom((c.webgpu && c.fp16 && c.mem >= 6) ? 'ministral' : c.mem >= 6 ? 'qwen15' : 'qwen');
 }
 
 function saveApproved() { try { localStorage.setItem('echoflow.security.v1', JSON.stringify(settings)); } catch (e) { } }
@@ -239,10 +243,13 @@ const GPU_BAD = 'echoflow.llmGpuBad';
 
 export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperature = 0.8, pref = 'auto', onToken, onProgress }) {
   const gpuBad = localStorage.getItem(GPU_BAD) === '1';
-  let key = gpuBad ? (pref === 'qwen' ? 'qwen' : 'qwen15') : await resolveLLM(pref), note = '';
-  if (gpuBad && pref === 'ministral') note = 'Written by Qwen2.5 1.5B on the CPU: this phone’s GPU gave garbled text earlier, and Ministral needs the GPU.';
-  else if (pref === 'ministral' && key !== 'ministral') note = 'Written by Qwen2.5 1.5B: Ministral crashed the browser while loading last time (it’s too big for this phone’s browser memory). To retry it, switch Model to Auto and back to Ministral.';
-  if (note && onProgress) onProgress({ stage: 'fallback', message: note });
+  // Ministral only runs on the GPU, so a GPU that garbles text rules it out.
+  let key = await resolveLLM(pref), note = '';
+  if (gpuBad && key === 'ministral') key = fitFrom('qwen15');
+  if (LADDER.includes(pref) && key !== pref) {
+    note = `Written by ${MODELS[key].label}: ${MODELS[pref].label} ${crashed(pref) ? 'crashed the browser while loading last time (too big for this phone’s browser memory)' : 'needs the GPU, which gave garbled text on this phone'}. To retry it, pick another model and then pick it again in the Model menu.`;
+    if (onProgress) onProgress({ stage: 'fallback', message: note });
+  }
   const go = async (k, dev) => {
     await mlm.ensure('llm', k, dev, onProgress);
     return mlm.call('llm', 'generate', { messages, maxTokens, maxLines, temperature }, { onToken, onProgress, stallMs: 120000 });
@@ -255,10 +262,10 @@ export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperat
     const netErr = e.code === 'net' || e.code === 'stall' || /fetch|network|load failed|connection|gateway/i.test(String(e.message));
     if (key !== 'ministral' || netErr || ['cancelled', 'unloaded', 'denied', 'offline', 'integrity', 'timeout', 'engine'].includes(e.code)) throw e;
     localStorage.setItem('echoflow.ministralFailed2', '1');
-    if (onProgress) onProgress({ stage: 'fallback', message: 'Ministral couldn’t run on this device, so Qwen2.5 1.5B is taking over.' });
     mlm.unload('llm');
-    key = 'qwen15';
-    r = await go(key, null);
+    key = fitFrom('qwen15');
+    if (onProgress) onProgress({ stage: 'fallback', message: `Ministral couldn’t run on this device, so ${MODELS[key].label} is taking over.` });
+    r = await go(key, gpuBad ? 'wasm' : null);
   }
   if (r.device === 'webgpu' && looksBroken(r.text)) {
     localStorage.setItem(GPU_BAD, '1');
@@ -267,7 +274,7 @@ export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperat
     if (onProgress) onProgress({ stage: 'fallback', message: note });
     if (onToken) onToken({ text: '' });
     mlm.unload('llm');
-    if (key === 'ministral') key = 'qwen15';
+    if (key === 'ministral') key = fitFrom('qwen15');
     r = await go(key, 'wasm');
   }
   if (looksBroken(r.text)) throw Object.assign(new Error(`${MODELS[key].label} gave garbled text on the ${r.device === 'webgpu' ? 'GPU' : 'CPU'} (app ${APP_VERSION}). Try again, or pick another model in the Model menu.`), { code: 'garbled' });
