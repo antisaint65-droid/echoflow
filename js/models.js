@@ -8,7 +8,7 @@ import { settings, onSettings, audit, authorize } from './security.js';
 // Trusted registry: publisher, repository and an immutable commit. Updating a model = editing this list in a
 // reviewed app update; nothing updates silently.
 // Keep in step with VERSION in sw.js; shown in the Labs so it's clear which build a phone is running.
-export const APP_VERSION = 'v25';
+export const APP_VERSION = 'v26';
 
 export const MODELS = {
   musicgen: { id: 'Xenova/musicgen-small', rev: '6a8096dabfff72909ef5eae41461408e29ae20fd', publisher: 'Xenova (Hugging Face)', license: 'CC-BY-NC-4.0 (non-commercial use only)', label: 'MusicGen Small', kind: 'musicgen', approx: { gpu: 1250, wasm: 660 }, note: 'Audio stems, 4–12 s' },

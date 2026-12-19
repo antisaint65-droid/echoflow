@@ -1,6 +1,7 @@
 // Lyric & arrangement model worker. Text in, text out — the model has no tools and cannot act on anything.
 // Default: Ministral 3 3B Instruct (WebGPU). Fallback: Qwen2.5 0.5B Instruct (WebGPU q4f16 / WASM q8).
 // Guardrail: generation is interrupted mid-stream once the text passes the requested line count.
+import { isChatter } from '../js/chatter.js';
 import { T, applyConfig, revisionOf, hasGPU, tracker, verifyCached, Stopper, fail } from './common.js';
 
 const CONF = {
@@ -68,7 +69,7 @@ self.onmessage = async ({ data: m }) => {
           if (text.length > 6000) stopper.interrupt();
           postMessage({ id: m.id, type: 'token', text });
           if (m.maxLines) {
-            const lines = text.split('\n').map(s => s.trim()).filter(Boolean);
+            const lines = text.split('\n').map(s => s.trim()).filter(s => s && !isChatter(s));
             if (lines.length > m.maxLines || (lines.length === m.maxLines && /\n\s*$/.test(text))) stopper.interrupt();
           }
         }
