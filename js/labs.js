@@ -1127,7 +1127,7 @@ root.addEventListener('change', e => {
   if (el.id === 'mgRandSeed') { p.mgRandSeed = el.checked; persist(); render(); return; }
   if (el.id === 'mgInject') { p.mgInject = el.checked; persist(); const f = $('#mgFull'); if (f) f.textContent = mgPromptFull() || '—'; return; }
   if (el.id === 'mgUseRiff') { p.mgUseRiff = el.checked; persist(); const f = $('#mgFull'); if (f) f.textContent = mgPromptFull() || '—'; return; }
-  if (el.id === 'llmSel') { p.llm = el.value; if (el.value === 'ministral') localStorage.removeItem('echoflow.ministralFailed2'); mlm.unload('llm'); persist(); return; }
+  if (el.id === 'llmSel') { p.llm = el.value; if (el.value === 'ministral') { localStorage.removeItem('echoflow.ministralFailed2'); localStorage.removeItem('echoflow.llmGpuBad'); } mlm.unload('llm'); persist(); return; }
   if (el.id === 'whSel') { p.wh = el.value; persist(); return; }
   if (el.id === 'layer') { l.layer = el.value || null; persist(); if (W.pv) play(); return; }
   if (el.id === 'monitor') { p.monitor = el.checked; persist(); if (el.checked && !R.stream) ensureInput().then(updRec).catch(er => recMsg('Microphone permission was blocked.', true)); else setMonitor(el.checked); return; }

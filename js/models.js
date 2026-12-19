@@ -228,19 +228,23 @@ class ModelLifecycleManager {
 export const mlm = new ModelLifecycleManager();
 onSettings(() => mlm.reconfigure());
 
+// Some phone GPUs (WebGPU fp16 on mobile drivers) load the model fine but compute garbage, which comes out as a run of
+// random symbols. Real lyrics are mostly letters, so a low share of letters means the GPU output can't be trusted.
+export const looksBroken = t => { const s = String(t || '').replace(/\s/g, ''); return s.length >= 12 && (s.match(/\p{L}/gu) || []).length / s.length < 0.6; };
+const GPU_BAD = 'echoflow.llmGpuBad';
+
 export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperature = 0.8, pref = 'auto', onToken, onProgress }) {
-  const key = await resolveLLM(pref);
-  if (pref === 'ministral' && key === 'qwen') {
-    const note = 'Written by the Lite model: Ministral crashed the browser while loading last time (it’s too big for this phone’s browser memory). To retry it, switch Model to Auto and back to Ministral.';
-    if (onProgress) onProgress({ stage: 'fallback', message: note });
-    const r = await mlm.ensure('llm', 'qwen', null, onProgress).then(() => mlm.call('llm', 'generate', { messages, maxTokens, maxLines, temperature }, { onToken, onProgress, stallMs: 120000 }));
-    return { ...r, note };
-  }
-  const go = async k => {
-    await mlm.ensure('llm', k, null, onProgress);
+  const gpuBad = localStorage.getItem(GPU_BAD) === '1';
+  let key = gpuBad ? 'qwen' : await resolveLLM(pref), note = '';
+  if (gpuBad && pref !== 'qwen') note = 'Written by the Lite model on the CPU: this phone’s GPU gave garbled text earlier, and Ministral needs the GPU.';
+  else if (pref === 'ministral' && key === 'qwen') note = 'Written by the Lite model: Ministral crashed the browser while loading last time (it’s too big for this phone’s browser memory). To retry it, switch Model to Auto and back to Ministral.';
+  if (note && onProgress) onProgress({ stage: 'fallback', message: note });
+  const go = async (k, dev) => {
+    await mlm.ensure('llm', k, dev, onProgress);
     return mlm.call('llm', 'generate', { messages, maxTokens, maxLines, temperature }, { onToken, onProgress, stallMs: 120000 });
   };
-  try { return await go(key); }
+  let r;
+  try { r = await go(key, gpuBad ? 'wasm' : null); }
   catch (e) {
     // Only a device problem (no WebGPU, out of memory, crash) means Ministral can't run here. A dropped or slow
     // download is not: keep Ministral so the next try can finish it, instead of switching to Lite for good.
@@ -249,8 +253,20 @@ export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperat
     localStorage.setItem('echoflow.ministralFailed2', '1');
     if (onProgress) onProgress({ stage: 'fallback', message: 'Ministral couldn’t run on this device, so the Lite model is taking over.' });
     mlm.unload('llm');
-    return go('qwen');
+    key = 'qwen';
+    r = await go('qwen', null);
   }
+  if (r.device === 'webgpu' && looksBroken(r.text)) {
+    localStorage.setItem(GPU_BAD, '1');
+    audit('llm.gpu.garbled', { model: key });
+    note = 'This phone’s GPU gave garbled text, so the Lite model rewrote it on the CPU (a bit slower, but reliable).';
+    if (onProgress) onProgress({ stage: 'fallback', message: note });
+    if (onToken) onToken({ text: '' });
+    mlm.unload('llm');
+    r = await go('qwen', 'wasm');
+  }
+  if (looksBroken(r.text)) throw Object.assign(new Error('The model gave garbled text. Try again, or pick Qwen2.5 Lite in the Model menu.'), { code: 'garbled' });
+  return note ? { ...r, note } : r;
 }
 
 export async function cachedModels() {

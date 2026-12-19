@@ -14,8 +14,8 @@ async function dispose() {
   model = null; tokenizer = null; key = null;
 }
 
-async function load(id, k, expect, verify) {
-  if (model && key === k) return { device, dtype: k };
+async function load(id, k, expect, verify, pref) {
+  if (model && key === k && !(pref === 'wasm' && device !== 'wasm')) return { device, dtype: k };
   await dispose();
   const c = CONF[k];
   if (!c) throw Object.assign(new Error('Unknown model'), { code: 'untrusted' });
@@ -31,7 +31,7 @@ async function load(id, k, expect, verify) {
   } else {
     tokenizer = await T.AutoTokenizer.from_pretrained(c.id, { revision: rev, progress_callback: tr.cb });
     let last = null;
-    for (const o of (gpu ? ['gpu', 'wasm'] : ['wasm'])) {
+    for (const o of (gpu && pref !== 'wasm' ? ['gpu', 'wasm'] : ['wasm'])) {
       try {
         postMessage({ id, type: 'progress', stage: 'loading', device: c[o].device });
         model = await T.AutoModelForCausalLM.from_pretrained(c.id, { ...c[o], revision: rev, progress_callback: tr.cb });
@@ -49,7 +49,7 @@ self.onmessage = async ({ data: m }) => {
   if (m.type === 'cancel') { if (stopper) stopper.interrupt(); return; }
   if (m.type === 'dispose') { await dispose(); return; }
   if (m.type === 'load') {
-    try { const r = await load(m.id, m.model, m.expect, m.verify); postMessage({ id: m.id, type: 'done', ...r }); } catch (e) { fail(m.id, e); }
+    try { const r = await load(m.id, m.model, m.expect, m.verify, m.pref); postMessage({ id: m.id, type: 'done', ...r }); } catch (e) { fail(m.id, e); }
     return;
   }
   if (m.type === 'generate') {
