@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.trycloudflare.com; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>EchoFlow DAW</title>
@@ -495,6 +495,7 @@ h1,h2,h3,.phd b,.shh h2,.card h3,.fstep,.kgrp h4,.hubh,.fhd b,.labhd h1,.sec,.pk
 output,.time,.pill input,.db,.pv,.syl,.eqr,.kn output,[data-grv],.bn,.tnum{font-variant-numeric:tabular-nums}
 .hint{color:var(--grey)}
 /* buttons: flat dark, no bevel */
+a.btn{text-decoration:none}
 button,.btn{border-radius:10px;background:var(--card);border:1px solid transparent;box-shadow:none;color:var(--white);transition:background .12s,border-color .12s,color .12s}
 button:active,.btn:active{background:var(--raise)}
 button:disabled{opacity:.4}

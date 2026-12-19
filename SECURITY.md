@@ -17,6 +17,17 @@ The models (MusicGen, Ministral/Qwen, Whisper) are **weights executed by ONNX Ru
 | Download/delete models | User approval | `authorize()` prompt in `js/security.js` |
 | Change permissions or security settings | Denied | Settings are changed only by the user in the Security & privacy panel |
 
+## Studio server (optional, user-run)
+
+The user can connect their own GPU server (the Colab notebook in `notebooks/`, running `server/studio_server.py`, or their own PC) to use bigger models. This is the only path by which user audio leaves the phone, and it is off by default.
+
+- Connecting requires the user to approve a prompt naming the server; the server must answer as an EchoFlow server. The link and passcode are stored only on that device (`echoflow.studio.v1`).
+- Each job shows an approval naming the take, its length and size, the prompt and the server; offline mode blocks all sends. Sends are audit-logged.
+- Requests are made from the page (never from AI workers, whose gateway still allows only Hugging Face). CSP `connect-src` allows only `https://*.trycloudflare.com` for this; the client also rejects any non-HTTPS or non-tunnel address. Requests send no cookies or referrer.
+- The server requires the passcode (constant-time comparison), allows browser calls only from the app's origin (CORS), runs one job at a time, drops each result after handing it over (or after 10 minutes), and stores nothing on disk.
+- Responses are treated as untrusted: size and length limits, decoded only as audio, non-finite samples zeroed.
+- Limits: a quick Cloudflare tunnel address is public — the passcode is the protection, so share it only with people you trust. Whoever runs the server can see the audio sent to it.
+
 ## Controls
 
 **Content Security Policy** (meta tag in `index.html`): `default-src 'none'`; scripts only from this origin (plus `'wasm-unsafe-eval'` for WebAssembly); no inline scripts, no `eval`; `connect-src` only this origin and Hugging Face; `object-src`, `frame-src`, `form-action`, `base-uri` all `none`; `upgrade-insecure-requests`. No third-party scripts or fonts are loaded.

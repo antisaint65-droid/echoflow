@@ -18,7 +18,7 @@ A mobile-first music studio that runs entirely in the browser, with on-device AI
 
 ## Your data and sharing
 
-- Everything is stored **only on the device** (browser storage). There is no account, server, telemetry or cloud sync.
+- Everything is stored **only on the device** (browser storage). There is no account, EchoFlow server, telemetry or cloud sync. The one exception is a Studio server you connect yourself: takes you approve are sent to it.
 - Sharing the link gives each person their own separate studio. Nobody can see or change anyone else's songs.
 - App updates reach everyone who uses the link; they never touch saved songs.
 - Clearing Chrome's site data or uninstalling the app erases projects. **Export** songs you care about (Projects → export JSON, or WAV export for audio).
@@ -42,6 +42,13 @@ Browser storage keys: `echoflow.v1` (current song), `echoflow.projects.v2` (proj
 - **Clean-up (MusicGen and Whisper Labs):** works on the active take, and Undo reverses it. Plain signal processing on the phone (`js/cleanup.js`), no AI model.
   - **Remove noise:** a spectral gate. It learns hiss, hum and room noise from the take's quietest moments, then turns that noise down by 6–30 dB while keeping anything that rises above it; *Sensitivity* sets how strict it is. If the take has no quiet moment, it changes nothing and asks for a second of silence before playing.
   - **Tighten timing:** finds each strum (spectral flux, refined on the waveform), fits the beat grid at the song's tempo (or a detected/typed tempo) and nudges each strum part of the way toward its grid line — never more than 80 ms — with short crossfades. Grid: 1/4, 1/8 or 1/16 notes; *Strength* 10–100%. It doesn't fix wrong notes.
+- **Studio server (MusicGen Lab, optional):** bigger models on a free Google Colab GPU, or later your own PC. Open `notebooks/EchoFlow_Studio_Server.ipynb` in Colab (button in the app), tap ▶, then tap **Connect EchoFlow**. The notebook installs `server/studio_server.py` (FastAPI) and opens a temporary HTTPS Cloudflare tunnel with a random passcode.
+  - **Generate (Medium):** MusicGen Medium from the prompt, up to 30 s.
+  - **Continue my riff:** sends the last 10 s of the take; MusicGen Medium keeps playing from it.
+  - **Follow my melody:** MusicGen Melody arranges around the tune of up to 30 s of the take.
+  - **Isolate guitar:** Demucs (htdemucs_6s) guitar stem, optionally with stationary noise reduction (up to 3 min).
+  - **Split into stems:** drums, bass, guitar, piano, vocals, other (up to 1 min).
+  - Every send is approved first and blocked in offline mode; the server needs the passcode, only accepts browser calls from the app's address, runs one job at a time and keeps nothing after returning the result. The connection is saved on that phone only; other users of the app have nothing connected unless they run their own notebook or you give them your link and passcode.
 - **Arrangement assistant** in the DAW's AI Co-Writer tab: the lyric model reads your tracks and suggests a song layout.
 
 ## Studio layout (landscape)

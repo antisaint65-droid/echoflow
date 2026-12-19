@@ -167,7 +167,9 @@ const TYPES = {
   'resource.stall': 'AI stopped (not responding)', 'mic.granted': 'Microphone allowed', 'mic.denied': 'Microphone blocked', 'export.wav': 'WAV exported',
   'export.project': 'Project file exported', 'import.project': 'Project file imported', 'project.trash': 'Project moved to trash', 'project.restore': 'Project restored',
   'project.purge': 'Project permanently deleted', 'take.delete': 'Lab take deleted', 'settings.change': 'Security setting changed', 'security.selftest': 'Security self-test run',
-  'move.daw': 'Lab audio moved to DAW', 'worker.crash': 'AI worker crashed', 'app.start': 'App opened'
+  'move.daw': 'Lab audio moved to DAW', 'worker.crash': 'AI worker crashed', 'app.start': 'App opened',
+  'studio.connect': 'Studio server connected', 'studio.disconnect': 'Studio server disconnected', 'studio.send': 'Take sent to Studio server',
+  'file.import': 'File opened', 'file.save': 'File saved to phone', 'file.share': 'File shared', 'take.cleanup': 'Take cleaned up'
 };
 export async function openSecurityPanel(spawn) {
   document.getElementById('secov')?.remove();
@@ -177,13 +179,13 @@ export async function openSecurityPanel(spawn) {
   const chainOk = await verifyAudit();
   const sel = (id, vals, cur, fmt) => `<select id="${id}">${vals.map(v => `<option value="${v}"${v === cur ? ' selected' : ''}>${fmt(v)}</option>`).join('')}</select>`;
   sh.innerHTML = `<div class="shh"><h2>Security &amp; privacy</h2><button class="xb" data-x aria-label="Close">✕</button></div>
-  <div class="card" style="margin-top:0"><p class="hint" style="margin:0"><b>Everything you make stays on this phone.</b> Projects, recordings, lyrics and AI results are never uploaded. The only network traffic is downloading approved AI models from huggingface.co after you approve each one — that request reveals your IP address and browser to Hugging Face, nothing you created.</p></div>
+  <div class="card" style="margin-top:0"><p class="hint" style="margin:0"><b>Everything you make stays on this phone</b> unless you connect your own Studio server. Projects, recordings, lyrics and AI results are never uploaded anywhere else. Network traffic is limited to downloading approved AI models from huggingface.co after you approve each one (that reveals your IP address and browser to Hugging Face, nothing you created) and, only if you connect one, sending takes you approve to your Studio server.</p></div>
   <div class="card"><label class="ck"><input type="checkbox" id="sOff"${settings.offline ? ' checked' : ''}> <span><b>Offline mode</b> — block all model downloads; use only models already on this phone</span></label>
   <label class="ck"><input type="checkbox" id="sVer"${settings.verifyOnLoad ? ' checked' : ''}> <span><b>Verify model files every time they load</b> (slower start, catches tampering)</span></label>
   <label class="sl"><span>AI memory limit</span>${sel('sMem', [1, 2, 3, 4], settings.aiMemGB, v => v + ' GB')}<output></output></label>
   <label class="sl"><span>AI time limit</span>${sel('sMin', [3, 6, 10, 20], settings.aiMaxMinutes, v => v + ' min per task')}<output></output></label></div>
   <div class="card"><h3>Security self-test</h3><p class="hint" style="margin:4px 0 8px">Checks that the protections are actually working in this browser right now.</p><button class="cta" id="sTest">Run self-test</button><div id="sRes"></div></div>
-  <div class="card"><h3>Network allowlist</h3><p class="hint" style="margin:4px 0 0">Default: deny. AI workers may only download pinned versions of the approved models below from huggingface.co (HTTPS, GET only). Every other site is blocked by the browser's Content Security Policy and by EchoFlow's gateway.</p></div>
+  <div class="card"><h3>Network allowlist</h3><p class="hint" style="margin:4px 0 0">Default: deny. AI workers may only download pinned versions of the approved models below from huggingface.co (HTTPS, GET only). If you connect a Studio server, the page (never the AI workers) may also send takes you approve to that server, which must be an HTTPS Cloudflare tunnel address (*.trycloudflare.com). Every other site is blocked by the browser's Content Security Policy and by EchoFlow's gateway.</p></div>
   <div class="card"><div class="ch3"><h3 style="flex:1">Activity log</h3><span class="guard" style="color:${chainOk.ok ? 'var(--mint)' : 'var(--rec)'}">${chainOk.ok ? 'Tamper check passed' : 'Tamper check FAILED'}</span></div>
   <div class="slog">${log.map(e => `<div><time>${new Date(e.ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time> <b>${esc(TYPES[e.type] || e.type)}</b> <span>${esc(Object.entries(e.detail || {}).map(([k, v]) => k + ': ' + v).join(' · '))}</span></div>`).join('') || '<p class="hint">Nothing yet.</p>'}</div></div>
   <div class="card"><h3>Your data</h3><p class="hint" style="margin:4px 0 8px">Download a backup of all your projects (not audio). AI models can't export, share or delete anything — only you can, from buttons like these.</p><button id="sExp">Download projects backup (.json)</button></div>`;

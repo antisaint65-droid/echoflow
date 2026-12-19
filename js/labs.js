@@ -4,6 +4,7 @@ import { mlm, MODELS, caps, llmRun, cachedModels, deleteModelCache, spawn } from
 import { audit, authorize, openSecurityPanel, settings, safeText } from './security.js';
 import { db } from './db.js';
 import { denoise, tighten } from './cleanup.js';
+import { studio, connect as srvConnect, disconnect as srvDisconnect, health as srvHealth, runJob, decodeB64, friendlyStudio, COLAB } from './studio.js';
 import { defaultFx, buildChain, eqResponse, truePeakLimit, AMPS, REVERBS, DIVS, dbToGain } from './fx.js';
 
 const EF = window.EF;
@@ -38,6 +39,7 @@ const I = {
   move: '<path d="M5 12h14M13 6l6 6-6 6"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   dl: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>', share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   wand: '<path d="M4 20L15 9"/><path d="M14 4v3M19 9h-3M17.5 5.5l-2 2M12 2.5v0M20.5 12v0"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -588,6 +590,69 @@ function whUI() {
   <p class="note2">Whisper picks up singing and speech. Instrument-only takes won't produce words. Markers travel with the clip when you Move to DAW.</p></section>`;
 }
 
+/* ---------------- Studio server (bigger models on the user's own GPU) ---------------- */
+function studioUI() {
+  const c = studio(), t = active('musicgen'), p = L.prefs, busy = !!W.srv, sec = p.srvSec ?? 15;
+  if (!c) return `<section class="card"><div class="ch3"><h3>${ic('server')} Studio server <small>bigger models</small></h3></div>
+  <p class="hint" style="margin:0 0 8px">Run MusicGen Medium and Melody (they can hear your recording) plus Demucs stem splitting on Google's free GPU. Your phone sends the take there and gets the result back.</p>
+  <ol class="note2" style="margin:0 0 10px 18px;padding:0"><li>Open the notebook below in Colab (sign in with any Google account).</li><li>Tap ▶ on the cell and wait about 2 minutes.</li><li>Tap <b>Connect EchoFlow</b> there — or paste the link and passcode here.</li></ol>
+  <div class="brow"><a class="btn cta" href="${COLAB}" target="_blank" rel="noopener noreferrer">${ic('server')} Open the Colab notebook</a></div>
+  <input class="in" id="srvUrl" placeholder="https://….trycloudflare.com" autocomplete="off" spellcheck="false" style="margin-top:8px">
+  <div class="brow" style="margin-top:6px"><input class="in" id="srvKey" placeholder="Passcode" autocomplete="off" spellcheck="false" style="flex:1"><button id="srvGo">Connect</button></div>
+  <div class="stat" id="srvStat">${esc(W.srvMsg || '')}</div></section>`;
+  const dis = (needTake) => busy || (needTake && !t) ? ' disabled' : '';
+  return `<section class="card ai"><div class="ch3"><h3>${ic('server')} Studio server</h3><small class="hint">${esc(new URL(c.url).hostname.split('.')[0])}${c.gpu ? ' · ' + esc(c.gpu) : ''}</small></div>
+  <div class="aig">${range('srvSec', 'Length', 5, 30, 1, sec, sec + ' s')}</div>
+  <h4 class="h4">Make music</h4>
+  <div class="brow"><button class="cta" id="srvGen"${dis(false)}>${ic('spark')} Generate (Medium)</button><button id="srvCont"${dis(true)}>Continue my riff</button><button id="srvMel"${dis(true)}>Follow my melody</button></div>
+  <h4 class="h4">Fix &amp; split the active take</h4>
+  <div class="brow"><button id="srvIso"${dis(true)}>Isolate guitar</button><button id="srvStems"${dis(true)}>Split into stems</button></div>
+  <label class="ck"><input type="checkbox" id="srvDn"${p.srvDn !== false ? ' checked' : ''}> Also remove steady noise when isolating</label>
+  ${busy ? '<div class="brow"><button id="srvStop">Stop</button></div>' : ''}
+  <div class="prog"><i id="srvBar"></i></div><div class="stat" id="srvStat">${esc(W.srvMsg || '')}</div>
+  <p class="note2">Uses the prompt, guidance and temperature from the MusicGen card above. <b>Continue</b> sends the last 10 s of the take and keeps playing from it; <b>Follow my melody</b> builds an arrangement around the tune of up to 30 s. <b>Isolate guitar</b> pulls the guitar away from room noise, voices and other sounds (up to 3 min); <b>Split into stems</b> makes drums, bass, guitar, piano, vocals and other (up to 1 min). Results come back as new takes.</p>
+  <div class="brow"><button id="srvCheck"${busy ? ' disabled' : ''}>Check connection</button><button id="srvOff"${busy ? ' disabled' : ''}>Disconnect</button></div></section>`;
+}
+function srvStat(txt, err) { W.srvMsg = txt; const s = $('#srvStat'); if (s) { s.textContent = txt; s.className = 'stat' + (err ? ' err' : ''); } }
+async function srvConnectUI(url, key) {
+  srvStat('Connecting…');
+  try { const h = await srvConnect(url, key); if (h) { W.srvMsg = `Connected · ${h.gpu}`; render(); } else srvStat('Not connected.'); }
+  catch (e) { srvStat(friendlyStudio(e), true); }
+}
+async function srvRun(kind) {
+  const n = 'musicgen', t = active(n), p = L.prefs, l = lab(n);
+  if (W.srv) return;
+  const sec = p.srvSec ?? 15, prompt = mgPromptFull() || (p.mgPrompt || '').trim();
+  const params = { prompt, seconds: sec, guidance: p.mgGuid, temperature: p.mgTemp };
+  let wav = null, len = 0;
+  if (kind !== 'generate') {
+    if (!t) return;
+    const b = await bounce(n, t, false);
+    const keep = { continue: 10, melody: 30, isolate: 180, stems: 60 }[kind], sr = b.sampleRate, from = Math.max(0, b.duration - keep);
+    const part = kind === 'continue' ? sliceBuf(b, from, b.duration) : sliceBuf(b, 0, Math.min(b.duration, keep));
+    if (kind === 'isolate') params.denoise = p.srvDn !== false;
+    wav = wavBlob(part); len = part.duration;
+  }
+  const ac = new AbortController(); W.srv = ac; W.srvMsg = 'Waiting for your approval…'; render();
+  const bar = v => { const e = $('#srvBar'); if (e) e.style.width = Math.round(v * 100) + '%'; };
+  const est = { generate: sec * 3 + 20, continue: sec * 3 + 25, melody: sec * 3 + 25, isolate: len * .4 + 20, stems: len * .4 + 20 }[kind];
+  try {
+    const r = await runJob(kind, { wav, takeName: t ? t.name : '', seconds: len, params, signal: ac.signal, onState: s => {
+      if (s.state === 'queued') srvStat(s.position > 1 ? `Busy — you're number ${s.position} in line…` : 'Starting…');
+      if (s.state === 'running') { srvStat(`Working on the GPU… ${Math.round(s.elapsed)} s${s.elapsed < 5 ? ' (the first job also downloads the model, a few minutes)' : ''}`); bar(Math.min(.95, s.elapsed / est)); }
+    } });
+    const ctx = EF.ctx(), base = t ? t.name.slice(0, 24) : 'Studio';
+    if (r.audio) {
+      const b = await decodeB64(ctx, r.audio), nm = { generate: (prompt || 'Studio').slice(0, 24), continue: base + ' + continued', melody: base + ' · arranged' }[kind];
+      addTake(n, b, nm, { kind: 'studio' });
+    }
+    let k = 0; for (const [name, b64] of Object.entries(r.stems || {})) { addTake(n, await decodeB64(ctx, b64), `${base} · ${name}`, { kind: 'studio' }); k++; }
+    W.srvMsg = r.audio ? 'Done — it’s the new take above. Play it with Play along, or Move to DAW.' : `Done — ${k} new take${k > 1 ? 's' : ''} above.`;
+    persist();
+  } catch (e) { W.srvMsg = friendlyStudio(e); }
+  finally { W.srv = null; if (L.cur === n) render(); }
+}
+
 /* ---------------- clean-up (noise removal, timing) ---------------- */
 function cleanUI(n) {
   const t = active(n), p = L.prefs, busy = W.cuBusy, songBpm = Math.round(EF.bpm());
@@ -695,6 +760,7 @@ function render() {
     ${n === 'musicgen' ? mgUI() : n === 'lyrics' ? lyUI() : whUI()}
     ${wsUI(n)}
     ${n !== 'lyrics' ? cleanUI(n) : ''}
+    ${n === 'musicgen' ? studioUI() : ''}
     <div id="recSec">${recUI()}</div>
     ${fxUI(n)}
   </main>
@@ -998,6 +1064,11 @@ root.addEventListener('click', async e => {
   if (d.sch) { const Ly = EF.getLyrics(); EF.setLyrics(Ly.lines, d.sch); render(); return; }
   if (d.ly) { lyRun(d.ly); return; }
   if (b.id === 'lyStop') { mlm.cancel('llm'); return; }
+  if (b.id === 'srvGo') { srvConnectUI($('#srvUrl').value, $('#srvKey').value); return; }
+  if (b.id === 'srvOff') { srvDisconnect(); W.srvMsg = 'Disconnected.'; render(); return; }
+  if (b.id === 'srvCheck') { srvStat('Checking…'); try { const h = await srvHealth(); srvStat(`Connected · ${h.gpu}${h.queue ? ' · ' + h.queue + ' waiting' : ''}`); } catch (er) { srvStat(friendlyStudio(er), true); } return; }
+  if (b.id === 'srvStop') { if (W.srv) W.srv.abort(); return; }
+  if (['srvGen', 'srvCont', 'srvMel', 'srvIso', 'srvStems'].includes(b.id)) { srvRun({ srvGen: 'generate', srvCont: 'continue', srvMel: 'melody', srvIso: 'isolate', srvStems: 'stems' }[b.id]); return; }
   if (b.id === 'cuNoise') { runClean('noise'); return; }
   if (b.id === 'cuTight') { runClean('time'); return; }
   if (b.id === 'cuDet') { detectTempo(); return; }
@@ -1026,6 +1097,7 @@ root.addEventListener('input', e => {
     else fxChanged();
     return;
   }
+  if (el.id === 'srvSec') { p.srvSec = +el.value; $('#srvSecO').textContent = el.value + ' s'; persist(); return; }
   if (el.type === 'range' && ['cuNr', 'cuSens', 'cuStr'].includes(el.id)) {
     p[el.id] = +el.value; $('#' + el.id + 'O').textContent = el.value + (el.id === 'cuNr' ? ' dB' : el.id === 'cuStr' ? '%' : ''); persist(); return;
   }
@@ -1056,6 +1128,7 @@ root.addEventListener('change', e => {
   if (el.id === 'countIn') { p.countIn = el.checked; persist(); return; }
   if (el.id === 'clickOn') { p.click = el.checked; persist(); return; }
   if (el.id === 'rIn') { p.input = el.value; persist(); closeInput(); ensureInput().then(updRec).catch(() => recMsg('Could not open that input.', true)); return; }
+  if (el.id === 'srvDn') { p.srvDn = el.checked; persist(); return; }
   if (el.id === 'bake') { l.bake = el.checked; persist(); return; }
   if (el.id === 'target') { l.target = el.value; persist(); return; }
   if (el.id === 'labFile' && el.files.length) { importFiles([...el.files]); el.value = ''; return; }
@@ -1072,6 +1145,12 @@ addEventListener('resize', () => { if (!root.hidden) { drawWave(); drawEq(); } }
 
 /* ---------------- routing & lifecycle ---------------- */
 function route() {
+  const cm = location.hash.match(/^#\/connect\?(.*)$/);
+  if (cm) { // link printed by the Colab notebook: #/connect?s=<server>&k=<passcode>
+    const q = new URLSearchParams(cm[1]), u = q.get('s') || '', k = q.get('k') || '';
+    history.replaceState(null, '', location.pathname + location.search + '#/lab/musicgen'); // don't leave the passcode in the address bar
+    dispatchEvent(new HashChangeEvent('hashchange')); setTimeout(() => srvConnectUI(u, k), 80); return;
+  }
   const m = location.hash.match(/^#\/lab\/(\w+)/);
   if (m && LABS[m[1]]) {
     if (L.cur !== m[1]) { stopPlay(); if (R.on) recStop(); }
