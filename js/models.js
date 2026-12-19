@@ -8,7 +8,7 @@ import { settings, onSettings, audit, authorize } from './security.js';
 // Trusted registry: publisher, repository and an immutable commit. Updating a model = editing this list in a
 // reviewed app update; nothing updates silently.
 // Keep in step with VERSION in sw.js; shown in the Labs so it's clear which build a phone is running.
-export const APP_VERSION = 'v26';
+export const APP_VERSION = 'v27';
 
 export const MODELS = {
   musicgen: { id: 'Xenova/musicgen-small', rev: '6a8096dabfff72909ef5eae41461408e29ae20fd', publisher: 'Xenova (Hugging Face)', license: 'CC-BY-NC-4.0 (non-commercial use only)', label: 'MusicGen Small', kind: 'musicgen', approx: { gpu: 1250, wasm: 660 }, note: 'Audio stems, 4–12 s' },
@@ -241,7 +241,7 @@ onSettings(() => mlm.reconfigure());
 export const looksBroken = t => { const s = String(t || '').replace(/\s/g, ''); return s.length >= 12 && (s.match(/\p{L}/gu) || []).length / s.length < 0.6; };
 const GPU_BAD = 'echoflow.llmGpuBad';
 
-export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperature = 0.8, pref = 'auto', onToken, onProgress }) {
+export async function llmRun({ messages, prefill = '', maxTokens = 160, maxLines = 0, temperature = 0.8, pref = 'auto', onToken, onProgress }) {
   const gpuBad = localStorage.getItem(GPU_BAD) === '1';
   // Ministral only runs on the GPU, so a GPU that garbles text rules it out.
   let key = await resolveLLM(pref), note = '';
@@ -252,7 +252,7 @@ export async function llmRun({ messages, maxTokens = 160, maxLines = 0, temperat
   }
   const go = async (k, dev) => {
     await mlm.ensure('llm', k, dev, onProgress);
-    return mlm.call('llm', 'generate', { messages, maxTokens, maxLines, temperature }, { onToken, onProgress, stallMs: 120000 });
+    return mlm.call('llm', 'generate', { messages, prefill, maxTokens, maxLines, temperature }, { onToken, onProgress, stallMs: 120000 });
   };
   let r;
   try { r = await go(key, gpuBad ? 'wasm' : null); }

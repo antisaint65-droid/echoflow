@@ -58,8 +58,12 @@ self.onmessage = async ({ data: m }) => {
     try {
       if (!model) throw new Error('Model not loaded');
       // Context limits: cap message count and length before tokenizing.
-      const messages = (Array.isArray(m.messages) ? m.messages : []).slice(0, 4).map(x => ({ role: x.role === 'system' ? 'system' : 'user', content: String(x.content || '').slice(0, 4000) }));
-      const inputs = tokenizer.apply_chat_template(messages, { add_generation_prompt: true, return_dict: true });
+      const messages = (Array.isArray(m.messages) ? m.messages : []).slice(0, 4).map(x => ({ role: ['system', 'assistant'].includes(x.role) ? x.role : 'user', content: String(x.content || '').slice(0, 4000) }));
+      // prefill: the start of the reply (the song so far), so a small model simply keeps writing the same song.
+      const prefill = typeof m.prefill === 'string' ? m.prefill.slice(0, 600) : '';
+      const inputs = prefill
+        ? tokenizer(tokenizer.apply_chat_template(messages, { tokenize: false, add_generation_prompt: true }) + prefill)
+        : tokenizer.apply_chat_template(messages, { add_generation_prompt: true, return_dict: true });
       let text = '';
       stopper = new Stopper();
       const streamer = new T.TextStreamer(tokenizer, {
