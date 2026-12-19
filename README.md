@@ -11,7 +11,7 @@ A mobile-first music studio that runs entirely in the browser, with on-device AI
 ## Quick start
 
 1. Open the link in **Chrome on Android**.
-2. Tap **⋮ → Add to Home screen** (or *Install app*) so it opens like a regular app, full screen and in landscape.
+2. Tap **⋮ → Add to Home screen** (or *Install app*) so it opens like a regular app (upright, with the studio drawn sideways).
 3. A demo song loads the first time. Press play, then make it yours.
 
 **Updating:** new versions arrive on their own. Close the app completely and open it twice (the first open downloads the update, the second uses it). Reinstall from the home screen only if full screen misbehaves (Android reads the install settings once, at install time).
@@ -43,10 +43,10 @@ Browser storage keys: `echoflow.v1` (current song), `echoflow.projects.v2` (proj
 
 ## Studio layout (landscape)
 
-- **Landscape only.** In portrait the studio shows a "turn your phone sideways" screen. The **AI Labs are the exception**: they're laid out for portrait, and in full screen the phone locks upright while a Lab is open and returns to landscape when you leave.
-- **Full screen:** the first tap of each visit asks for full screen (taps near the screen edges are ignored so the system bars stay reachable). If Android drops out of full screen — for example when you swipe up for Home — the app does **not** grab it back, so you can always leave. The **lock button** in the top bar turns full screen on and locks the orientation; tap it again to unlock. Auto full screen can be turned off in Settings.
+- **Upright phone, sideways studio.** Android keeps the phone in portrait the whole time; the studio is drawn turned 90° so it fills the screen the way you hold the phone. That way the AI Labs and other upright pages never have to rotate. *Settings → Screen → Studio turn*: **Auto** follows how you hold the phone (top to the left or right), or pick a side, or **Off (classic)** to let Android rotate the screen as before. Touch positions, element sizes and the window size are translated so every gesture works in the studio's own landscape coordinates. Known limits: Android's own pop-ups (drop-down lists, the keyboard) still appear upright.
+- **Full screen is optional.** The installed app shows Android's status and navigation bars normally, so you can always get out. The **lock button** in the top bar (or *Auto full screen* in Settings, off by default) hides them; if Android brings them back, the app doesn't grab full screen again.
 - **Side bars stay hidden** until you need them. Small tabs on the screen edge pop them out; they follow your finger and slide away with a swipe toward their edge. While a bar is out, the timeline is dimmed and shielded so it can't move; tap the dimmed area to close.
-- **Side placement follows the phone:** the bars go on the side away from Android's navigation and status bars, and switch when you turn the phone around. Settings → Screen can force *Left* or *Right*.
+- **Side placement follows the phone:** the bars go on the side away from Android's navigation bar, and switch when you turn the phone around. Settings → Screen can force *Left* or *Right*.
 - **Pages bar:** Instrument, MIDI, Effects, Plugins, Co-Writer. Opens as a panel you can resize by dragging its edge.
 - **Tools bar:** Settings, Library, Projects, Mixer (bottom sheet), S Pen & gestures, Theme, Split, Quantize.
 - **Top bar:** project menu, undo/redo, play/stop, record, metronome, loop, position, tempo, key, zoom (− / Fit / +), Mark, AI status, full-screen lock.

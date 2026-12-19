@@ -234,7 +234,7 @@ function loadStore(){
   if(ui.lv!==2){ui.lv=2;ui.rowh=52;ui.pw=0}ui.lOpen=false;ui.rOpen=false;ui.dOpen=false;
   ui.ppb=clamp(+ui.ppb||26,3,170);ui.rowh=clamp(+ui.rowh||52,40,150);if(!['inst','midi','fx','lyr','plug'].includes(ui.d))ui.d='inst';
 }
-function saveUI(){try{localStorage.setItem(UIK,JSON.stringify({theme:ui.theme,aiOpen:ui.aiOpen,oct:ui.oct,ppb:ui.ppb,rowh:ui.rowh,d:ui.d,dOpen:ui.dOpen,pw:ui.pw,holdMs:ui.holdMs,penHover:ui.penHover,autoFull:ui.autoFull,gest:ui.gest,lv:ui.lv,side:ui.side,fmPos:ui.fmPos,ptab:ui.ptab}))}catch(e){}}
+function saveUI(){try{localStorage.setItem(UIK,JSON.stringify({theme:ui.theme,aiOpen:ui.aiOpen,oct:ui.oct,ppb:ui.ppb,rowh:ui.rowh,d:ui.d,dOpen:ui.dOpen,pw:ui.pw,holdMs:ui.holdMs,penHover:ui.penHover,autoFull:ui.autoFull,rotMode:ui.rotMode,gest:ui.gest,lv:ui.lv,side:ui.side,fmPos:ui.fmPos,ptab:ui.ptab}))}catch(e){}}
 function saveNow(){S.updated=Date.now();store.list[S.id]=S;store.current=S.id;try{localStorage.setItem(STORE,JSON.stringify(store))}catch(e){toast('Phone storage is full — delete an old project')}}
 let saveT=0,hist=[],hi=-1;
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{pushHist();saveNow()},350)}
@@ -1006,8 +1006,9 @@ function openSheet(kind,arg){
     h=shHead('Settings')+`<label class="sl"><span>Master</span><input type="range" id="sMaster" min="0" max="1" step="0.01" value="${S.master}"><output>${Math.round(S.master*100)}%</output></label>
      <label class="sl"><span>Snap</span><select id="sSnap">${[[4,'1 bar'],[1,'1/4 beat'],[.5,'1/8'],[.25,'1/16'],[0,'Off']].map(([v,l])=>`<option value="${v}"${S.snap===v?' selected':''}>${l}</option>`).join('')}</select><output></output></label>
      <div class="brow"><button id="sMetro" class="${S.metro?'tg on':''}">${ic('metro')} Metronome ${S.metro?'on':'off'}</button><button id="sMix">${ic('sliders')} Mixer</button><button id="sGest">${ic('pen')} S Pen &amp; gestures</button><button id="sSec">Security &amp; privacy</button></div>
-     <div class="card"><h3>Screen</h3><div class="brow" style="margin-top:6px"><button id="sFull">${ic(isFull()?'shrink':'expand')} ${isFull()?'Exit full screen':'Full screen now'}</button><button id="sAuto" class="${ui.autoFull!==false?'tg on':''}">Auto full screen ${ui.autoFull!==false?'on':'off'}</button></div>
-     <div class="fstep" style="margin-top:10px">Side bars</div><div class="seg">${[['auto','Auto · away from Android bar'],['left','Left'],['right','Right']].map(([v,l])=>`<button data-side="${v}" class="${(ui.side||'auto')===v?'on':''}">${l}</button>`).join('')}</div><p class="hint">For a true app feel: Chrome menu → Add to Home screen. It opens full screen in landscape every time.</p></div>
+     <div class="card"><h3>Screen</h3><div class="brow" style="margin-top:6px"><button id="sFull">${ic(isFull()?'shrink':'expand')} ${isFull()?'Exit full screen':'Full screen now'}</button><button id="sAuto" class="${ui.autoFull===true?'tg on':''}">Auto full screen ${ui.autoFull===true?'on':'off'}</button></div>
+     <div class="fstep" style="margin-top:10px">Side bars</div><div class="seg">${[['auto','Auto · away from Android bar'],['left','Left'],['right','Right']].map(([v,l])=>`<button data-side="${v}" class="${(ui.side||'auto')===v?'on':''}">${l}</button>`).join('')}</div><div class="fstep" style="margin-top:10px">Studio turn</div><div class="seg">${[['auto','Auto'],['left','Top to the left'],['right','Top to the right'],['off','Off (classic)']].map(([v,l])=>`<button data-rot="${v}" class="${(ui.rotMode||'auto')===v?'on':''}">${l}</button>`).join('')}</div>
+     <p class="hint">The phone stays upright the whole time and the studio is drawn sideways, so the AI Labs and other upright pages never have to rotate. <b>Auto</b> follows which way you hold the phone; pick a side if it guesses wrong. <b>Off</b> goes back to letting Android rotate the screen. Add to Home screen for an app feel (reinstall once after this update).</p></div>
      <div class="card"><h3>Tips</h3><p class="hint">Pinch sideways to zoom time; pinch up/down to make tracks taller. Tap Fit for the whole song. Drag the strip under the timeline to move around.<br>Hold anything (clip, section, empty lane, track name, ruler) for its menu — drag the menu's top bar to park it, × closes it.<br>Mark (top bar) then drag to mark a section, or drag across the ruler with the S Pen. Hold a section → Focus to work on it alone; Done puts it back.<br>Double-tap a clip to edit, triple-tap to duplicate (change these in S Pen &amp; gestures).</p></div>`;
   }else if(kind==='gest'){
     h=shHead('S Pen & gestures')+`<p class="hint" style="margin-top:0">Quick edits by tapping. Holding anything always opens its menu.</p>
@@ -1088,8 +1089,9 @@ function initSheets(){
     if(x.id==='sMetro'){S.metro=!S.metro;renderTransport();openSheet('settings');save();return}
     if(x.id==='sGest')return openSheet('gest');
     if(x.id==='sFull'){if(isFull())exitFull();else goFull();setTimeout(()=>{if(ui.sheet==='settings')openSheet('settings')},400);return}
+    if(x.dataset.rot){ui.rotMode=x.dataset.rot;saveUI();applyRot(true);openSheet('settings');return}
     if(x.dataset.side){ui.side=x.dataset.side;saveUI();applySide();openSheet('settings');return}
-    if(x.id==='sAuto'){ui.autoFull=ui.autoFull===false;saveUI();openSheet('settings');return}
+    if(x.id==='sAuto'){ui.autoFull=ui.autoFull!==true;saveUI();openSheet('settings');return}
     if(x.dataset.hold){ui.holdMs=+x.dataset.hold;saveUI();openSheet('gest');return}
     if(x.id==='gHover'){ui.penHover=ui.penHover===false;saveUI();openSheet('gest');return}
     if(x.id==='gReset'){ui.gest={};saveUI();openSheet('gest');toast('Gestures reset');return}
@@ -1164,6 +1166,43 @@ const GACT={
 const gmap=k=>({...GDEF[k],...((ui.gest||{})[k]||{})});
 const pages=[['inst','keys','Instrument'],['midi','midi','MIDI'],['fx','sliders','Effects'],['plug','box','Plugins'],['lyr','mic','Co-Writer']];
 
+/* ---------- upright phone, sideways studio ----------
+   Android keeps the phone in portrait (so the Labs and other upright pages never rotate) and the studio is drawn
+   turned 90° to fill the screen the way the phone is held. Event coordinates, element rectangles and the window size
+   are translated so the rest of the code keeps working in the studio's own landscape coordinates. */
+const _iw=Object.getOwnPropertyDescriptor(window,'innerWidth')||Object.getOwnPropertyDescriptor(Window.prototype,'innerWidth'),
+      _ih=Object.getOwnPropertyDescriptor(window,'innerHeight')||Object.getOwnPropertyDescriptor(Window.prototype,'innerHeight');
+const realW=()=>_iw.get.call(window),realH=()=>_ih.get.call(window);
+let ROT=0,holdRot=0,gravRot=0,gravT=0;
+const rotOn=()=>ui.rotMode!=='off';
+// screen point -> studio point
+function unrot(X,Y){if(ROT===90)return[Y,realW()-X];if(ROT===-90)return[realH()-Y,X];return[X,Y]}
+try{Object.defineProperty(window,'innerWidth',{configurable:true,get:()=>ROT?realH():realW()});
+    Object.defineProperty(window,'innerHeight',{configurable:true,get:()=>ROT?realW():realH()})}catch(e){}
+const _gbr=Element.prototype.getBoundingClientRect;
+Element.prototype.getBoundingClientRect=function(){const r=_gbr.call(this);if(!ROT)return r;
+  const[a,b]=unrot(r.left,r.top),[c,d]=unrot(r.right,r.bottom),x=Math.min(a,c),y=Math.min(b,d);return new DOMRect(x,y,Math.abs(c-a),Math.abs(d-b))};
+const fixPt=o=>{if(!o||o.__ef)return;const[x,y]=unrot(o.clientX,o.clientY),[px,py]=unrot(o.pageX,o.pageY);
+  try{Object.defineProperties(o,{clientX:{value:x,configurable:true},clientY:{value:y,configurable:true},pageX:{value:px,configurable:true},pageY:{value:py,configurable:true},__ef:{value:1}});
+    if('x' in o)Object.defineProperties(o,{x:{value:x,configurable:true},y:{value:y,configurable:true}})}catch(e){}};
+const fixEv=e=>{if(!ROT)return;fixPt(e);for(const k of['touches','targetTouches','changedTouches'])if(e[k])for(const t of e[k])fixPt(t)};
+['pointerdown','pointermove','pointerup','pointercancel','pointerover','pointerout','pointerenter','pointerleave','gotpointercapture','lostpointercapture','click','dblclick','contextmenu','auxclick','mousedown','mousemove','mouseup','wheel','touchstart','touchmove','touchend','touchcancel','dragstart','dragover','drop']
+  .forEach(t=>addEventListener(t,fixEv,{capture:true,passive:true}));
+function wantRot(){if(!rotOn()||inLab())return 0;if(realW()>realH())return 0; // Android already shows landscape
+  if(ui.rotMode==='left')return 90;if(ui.rotMode==='right')return -90;return gravRot||holdRot||90}
+function applyRot(force){const r=wantRot();const b=document.body;
+  b.style.setProperty('--PW',realW()+'px');b.style.setProperty('--PH',realH()+'px');
+  const w=r?realH():realW();[1010,930,760,690].forEach(n=>b.classList.toggle('w'+n,w<=n));
+  if(r===ROT&&!force)return;ROT=r;b.classList.toggle('rotv',!!r);b.classList.toggle('rot90',r===90);b.classList.toggle('rotm90',r===-90);
+  if(typeof applySide==='function'){const m=$('#main');if(m)m.dataset.side='';applySide()}
+  if(S&&S.tracks){try{applyZoomVars();renderPanelShell();afterResize()}catch(e){}}}
+// starting orientation, then follow how the phone is held (gravity), with a little hysteresis
+{const t=(screen.orientation&&screen.orientation.type)||'';holdRot=t==='landscape-secondary'?-90:90}
+addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;
+  const want=Math.abs(g.x)>6&&Math.abs(g.x)>Math.abs(g.y||0)+2?(g.x>0?90:-90):0;
+  if(!want||want===gravRot){gravT=0;return}const now=performance.now();if(!gravT){gravT=now;return}
+  if(now-gravT>450){gravRot=want;gravT=0;if(ui.rotMode==='auto'||!ui.rotMode)applyRot()}},{passive:true});
+
 /* ---------- full screen & orientation ---------- */
 const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const standalone=()=>matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
@@ -1175,7 +1214,7 @@ async function labOrient(){const lab=inLab();document.body.classList.toggle('lab
   const want=lab?'portrait-primary':(lastLand||'landscape');
   // An installed app is held in landscape by its install settings, so the Labs must lock portrait themselves.
   // Locking works in full screen and in the installed app; try it whatever mode we're in.
-  const lock=async()=>{if(!(o&&o.lock))throw 0;await o.lock(want)};
+  const lock=async()=>{if(!(o&&o.lock))throw 0;await o.lock(rotOn()?'portrait-primary':want)};
   try{await lock()}catch(e){
     if(lab){try{const el=document.documentElement;
         if(!isFull()&&el.requestFullscreen){await el.requestFullscreen({navigationUI:'hide'});labFull=true}
@@ -1184,13 +1223,13 @@ async function labOrient(){const lab=inLab();document.body.classList.toggle('lab
   if(!lab&&labFull){labFull=false;if(ui.fullOff)exitFull()}}
 async function goFull(){try{const el=document.documentElement;if(!isFull()){if(el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}}catch(e){}
   // pin whichever landscape direction the phone is in now, so Android never flips or re-lays out the app
-  try{if(screen.orientation&&screen.orientation.lock){const t=screen.orientation.type||'';if(t.startsWith('landscape'))lastLand=t;await screen.orientation.lock(inLab()?'portrait-primary':(t.startsWith('landscape')?t:(lastLand||'landscape')))}}catch(e){}
+  try{if(screen.orientation&&screen.orientation.lock){const t=screen.orientation.type||'';if(t.startsWith('landscape'))lastLand=t;await screen.orientation.lock(inLab()||rotOn()?'portrait-primary':(t.startsWith('landscape')?t:(lastLand||'landscape')))}}catch(e){}
   renderFullBtn();applySide()}
 function exitFull(){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}
 function renderFullBtn(){const b=$('#bFull');if(!b)return;const on=isFull();b.innerHTML=ic(on?'lock':'expand');b.classList.toggle('on',on);b.setAttribute('aria-label',on?'Full screen locked. Tap to unlock':'Lock full screen in landscape')}
 // Side bars go on the side away from Android's navigation bar. In landscape the nav bar sits at the phone's bottom edge:
 // landscape-primary (top of phone to the left) puts it on the right; landscape-secondary puts it on the left.
-function sideNow(){if(ui.side==='left'||ui.side==='right')return ui.side[0];const t=(screen.orientation&&screen.orientation.type)||'',a=typeof window.orientation==='number'?window.orientation:null;
+function sideNow(){if(ui.side==='left'||ui.side==='right')return ui.side[0];if(ROT===90)return'l';if(ROT===-90)return'r';const t=(screen.orientation&&screen.orientation.type)||'',a=typeof window.orientation==='number'?window.orientation:null;
   if(t==='landscape-primary'||a===90)return'l';if(t==='landscape-secondary'||a===-90)return'r';return'r'}
 function applySide(){const m=$('#main');if(!m)return;const sd=sideNow();if(m.dataset.side===sd)return;m.classList.remove('side-l','side-r');m.classList.add('side-'+sd);m.dataset.side=sd}
 
@@ -1841,17 +1880,17 @@ function start(d){
   // If Android leaves full screen (you swiped for the system bars), the app does NOT grab it back:
   // the bars stay so you can press Home or Back. It re-arms only when you come back to the app, or tap the lock button.
   let fullArmed=true,fullBusy=false;
-  const tryFull=e=>{if(!fullArmed||fullBusy||ui.fullOff||ui.autoFull===false||isFull())return;
+  const tryFull=e=>{if(!fullArmed||fullBusy||ui.fullOff||ui.autoFull!==true||isFull())return;
     if(e&&e.clientX!=null){const m=36;if(e.clientX<m||e.clientX>innerWidth-m||e.clientY<m||e.clientY>innerHeight-m)return}
     fullBusy=true;goFull().finally(()=>{fullBusy=false;if(isFull())fullArmed=false})};
   addEventListener('click',tryFull,true);
   document.addEventListener('fullscreenchange',()=>{if(!isFull())fullArmed=false});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)fullArmed=true});
   document.addEventListener('fullscreenchange',()=>{renderFullBtn();afterResize()});
-  addEventListener('hashchange',labOrient);labOrient();
+  addEventListener('hashchange',()=>{applyRot();labOrient()});applyRot(true);labOrient();
   applySide();if(screen.orientation)screen.orientation.addEventListener('change',()=>{applySide();afterResize()});addEventListener('orientationchange',applySide);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ctx&&ctx.state!=='running')ctx.resume()});
-  addEventListener('resize',()=>{renderPanelShell();applyZoomVars();afterResize()});
+  addEventListener('resize',()=>{applyRot();renderPanelShell();applyZoomVars();afterResize()});
   requestAnimationFrame(frame);
   if(first)toast('Welcome! This demo song is yours to change — press play');
   caps().then(c=>{$('#aiTxt').textContent='AI Labs · '+(c.webgpu?'WebGPU':'CPU')});

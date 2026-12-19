@@ -4,8 +4,8 @@
   "description": "Mobile music studio with on-device AI labs: MusicGen, lyric writing and Whisper transcription.",
   "start_url": "./",
   "scope": "./",
-  "display": "fullscreen",
-  "orientation": "landscape",
+  "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#16171B",
   "theme_color": "#16171B",
   "icons": [
@@ -25,8 +25,5 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ],
-  "display_override": [
-    "fullscreen"
   ]
 }
