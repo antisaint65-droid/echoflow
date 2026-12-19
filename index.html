@@ -40,13 +40,13 @@ body{font-size:14px}
 .rotate svg{width:72px;height:72px;color:var(--acc2);animation:rot 2.4s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait){.rotate{display:flex}}
-.top{background:var(--s1);border-bottom:1px solid var(--hair);height:46px;padding:0 6px;display:flex;align-items:center;gap:4px;position:relative;flex:none;z-index:12}
+.top{background:var(--s1);border-bottom:1px solid var(--hair);height:40px;padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max(6px,env(safe-area-inset-right))!important;padding:0 6px;display:flex;align-items:center;gap:4px;position:relative;flex:none;z-index:12}
 .top>*,.top .grp>*{flex-shrink:0}
-.top .ib{width:35px;height:36px;min-height:0;border-radius:10px}
-.top .ib .i{width:20px;height:20px}
+.top .ib{width:33px;height:32px;min-height:0;border-radius:10px}
+.top .ib .i{width:18px;height:18px}
 .ib{width:44px;height:44px;padding:0;border-radius:12px;flex:none;color:var(--ink)}
 .ib.on{background:color-mix(in srgb,var(--acc) 24%,var(--s2));border-color:color-mix(in srgb,var(--acc) 65%,transparent);color:var(--acc2)}
-.ib.play{background:var(--grad);color:#fff;border:0;width:44px!important}
+.ib.play{background:var(--grad);color:#fff;border:0;width:42px!important}
 .ib.rec{color:var(--rec)}
 .ib.rec.on{background:var(--rec);color:#fff;border-color:var(--rec);box-shadow:0 0 0 3px rgba(255,77,77,.3),0 0 18px rgba(255,77,77,.55)}
 .logo{width:38px;height:38px;min-height:0;border-radius:10px;background:var(--s2);border:1px solid var(--hair);display:grid;place-items:center;flex:none;padding:0}
@@ -73,6 +73,19 @@ body{font-size:14px}
 /* rails */
 .rail{flex:none;width:54px;background:var(--s1);display:flex;flex-direction:column;gap:2px;padding:4px 3px;overflow-y:auto;scrollbar-width:none;z-index:8}
 .rail.L{border-right:1px solid var(--hair)}.rail.R{border-left:1px solid var(--hair)}
+.ldr{position:absolute;left:0;top:0;bottom:0;display:flex;z-index:16;transform:translateX(calc(-100% - 12px));transition:transform .24s cubic-bezier(.2,.8,.2,1);box-shadow:8px 0 28px #0009;padding-left:env(safe-area-inset-left);background:var(--s1)}
+.main.lopen .ldr{transform:none}
+.main:not(.popen) .panel{display:none}
+.rail.R{position:absolute;right:0;top:0;bottom:0;z-index:16;transform:translateX(calc(100% + 12px));transition:transform .24s cubic-bezier(.2,.8,.2,1);box-shadow:-8px 0 28px #0009;padding-right:env(safe-area-inset-right);width:calc(58px + env(safe-area-inset-right))}
+.main.ropen .rail.R{transform:none}
+.etab{position:absolute;z-index:14;min-height:0;padding:0;border:0;background:color-mix(in srgb,var(--acc) 60%,var(--s2));color:#fff;opacity:.8;box-shadow:0 2px 10px #0007;transition:opacity .2s,transform .2s}
+.etab::before{content:'';position:absolute;inset:-12px}
+.etab .i{width:14px;height:14px}
+.etab.L{left:env(safe-area-inset-left);top:64%;width:16px;height:64px;border-radius:0 12px 12px 0}
+.etab.R{right:env(safe-area-inset-right);top:64%;width:16px;height:64px;border-radius:12px 0 0 12px}
+.etab.B{bottom:0;left:50%;width:80px;height:15px;margin-left:-40px;border-radius:12px 12px 0 0}
+.main.lopen .etab.L,.main.ropen .etab.R,body.mixup .etab.B{opacity:0;pointer-events:none}
+.swiping{transition:none!important}
 .rail button{flex:none;min-height:0;height:46px;padding:0;border:1px solid transparent;background:none;border-radius:11px;flex-direction:column;gap:1px;font-size:9.5px;font-weight:600;color:var(--dim);letter-spacing:.01em}
 .rail.R button{height:37px;font-size:9px}.rail.R button .i{width:17px;height:17px}
 .rail button .i{width:19px;height:19px}
@@ -80,29 +93,27 @@ body{font-size:14px}
 .rail button:disabled{opacity:.35}
 .rsep{height:1px;background:var(--hair);margin:4px 6px;flex:none}
 /* left page panel (docked, resizable) */
-.panel{flex:none;width:var(--pw,42vw);min-width:260px;max-width:72vw;background:var(--s1);border-right:1px solid var(--hair);display:flex;flex-direction:column;position:relative;z-index:7;transition:width .18s ease,min-width .18s ease}
-.panel.off{width:0!important;min-width:0;border:0;overflow:hidden}
+.panel{flex:none;width:var(--pw,48vw);min-width:260px;max-width:72vw;background:var(--s1);border-right:1px solid var(--hair);display:flex;flex-direction:column;position:relative;z-index:7;transition:width .18s ease,min-width .18s ease}
 .phd{display:flex;align-items:center;gap:6px;padding:6px 8px 4px 12px;flex:none;min-height:40px}
 .phd b{font:700 15px 'Plus Jakarta Sans',Inter,sans-serif}
 .phd .xb{min-height:32px;width:32px}
 .dbody{flex:1;overflow:auto;padding:4px 10px 12px;min-height:0;overscroll-behavior:contain}
 .pgrip{position:absolute;top:0;bottom:0;right:-7px;width:14px;cursor:ew-resize;touch-action:none;z-index:9}
 .pgrip::after{content:'';position:absolute;left:5px;top:50%;width:4px;height:36px;margin-top:-18px;border-radius:2px;background:var(--s3)}
-.panel.off .pgrip{display:none}
 /* stage */
 .stage{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
 .tlw{flex:1;position:relative;min-height:60px}
 .tl{position:absolute;inset:0;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain}
-.ovw{height:18px;flex:none;width:100%;display:block;background:var(--s1);border-top:1px solid var(--hair);touch-action:none;cursor:pointer}
+.ovw{height:14px;flex:none;width:100%;display:block;background:var(--s1);border-top:1px solid var(--hair);touch-action:none;cursor:pointer}
 .hov{position:absolute;top:0;bottom:0;width:1px;background:var(--acc2);opacity:.8;pointer-events:none;display:none;z-index:9}
 .hov span{position:absolute;top:2px;left:4px;font-size:10.5px;font-weight:700;background:var(--acc);color:#fff;border-radius:5px;padding:1px 5px;white-space:nowrap}
 </style>
 <style>
 /* ---------- timeline (zoom is a CSS variable, so it's smooth) ---------- */
-.grid{position:relative;width:max-content;min-height:100%;display:flex;flex-direction:column;--ppb:26px;--vo:0;--rowh:68px;--hw:112px}
+.grid{position:relative;width:max-content;min-height:100%;display:flex;flex-direction:column;--ppb:26px;--vo:0;--rowh:52px;--hw:104px}
 .row{display:flex;height:var(--rowh);flex:none;border-bottom:1px solid var(--hair)}
 .row.fill{flex:1;height:auto;border:0;min-height:40px}
-.row.rr{height:46px;position:sticky;top:0;z-index:6;background:var(--s1)}
+.row.rr{height:40px;position:sticky;top:0;z-index:6;background:var(--s1)}
 .head{position:sticky;left:0;z-index:4;width:var(--hw);flex:none;background:var(--s1);border-right:1px solid var(--hair);padding:5px 6px 5px 11px;display:flex;flex-direction:column;justify-content:space-between}
 .head::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c,transparent)}
 .row.sel .head{background:var(--s2)}
@@ -120,18 +131,21 @@ body{font-size:14px}
 .pl.ti{margin-left:auto;color:var(--ink)}.pl.ti .i{width:16px;height:16px}
 .grid.compact .head .mini{display:none}
 .head .pl{height:24px;min-height:24px}
-.grid.compact .head{padding-top:3px;padding-bottom:3px}
+.grid.compact .head{padding-top:3px;padding-bottom:3px;justify-content:space-around}
+.grid.compact .head .pl{height:20px;min-height:20px;width:26px;font-size:10.5px}
+.grid.compact .tn{min-height:18px;font-size:12px}
+.grid.compact .ch{height:15px;line-height:15px;font-size:10.5px}.grid.compact .clip svg{top:16px;height:calc(100% - 17px)}
 .lane{position:relative;flex:none;width:calc(var(--B) * var(--ppb));background-image:linear-gradient(90deg,var(--hair) 1px,transparent 1px),linear-gradient(90deg,rgba(128,128,160,.05) 1px,transparent 1px);background-size:calc(var(--ppb)*4) 100%,var(--ppb) 100%}
 .grid.z1 .lane{background-size:calc(var(--ppb)*16) 100%,calc(var(--ppb)*4) 100%}
 .ruler{position:relative;flex:none;width:calc(var(--B) * var(--ppb));cursor:pointer;touch-action:none;background:linear-gradient(90deg,rgba(139,144,166,.55) 1px,transparent 1px) 0 100%/calc(var(--ppb)*4) 12px repeat-x,linear-gradient(90deg,rgba(139,144,166,.28) 1px,transparent 1px) 0 100%/var(--ppb) 6px repeat-x}
 .grid.z1 .ruler{background-size:calc(var(--ppb)*16) 12px,calc(var(--ppb)*4) 6px}
-.bn{position:absolute;top:21px;left:calc((var(--b) - var(--vo)) * var(--ppb));padding-left:4px;font-size:11px;color:var(--dim);pointer-events:none;font-variant-numeric:tabular-nums}
+.bn{position:absolute;top:18px;left:calc((var(--b) - var(--vo)) * var(--ppb));padding-left:4px;font-size:11px;color:var(--dim);pointer-events:none;font-variant-numeric:tabular-nums}
 .grid.z1 .bn.o2,.grid.z2 .bn.o4{display:none}
-.loop{position:absolute;top:20px;height:16px;left:calc((var(--ls) - var(--vo)) * var(--ppb));width:calc((var(--le) - var(--ls)) * var(--ppb));background:color-mix(in srgb,var(--acc) 24%,transparent);border-radius:4px;touch-action:none}.loop.off{opacity:.25}
+.loop{position:absolute;top:18px;height:14px;left:calc((var(--ls) - var(--vo)) * var(--ppb));width:calc((var(--le) - var(--ls)) * var(--ppb));background:color-mix(in srgb,var(--acc) 24%,transparent);border-radius:4px;touch-action:none}.loop.off{opacity:.25}
 .lh{position:absolute;top:-4px;bottom:-4px;width:22px;cursor:ew-resize}.lh.l{left:-11px}.lh.r{right:-11px}
 .lh::after{content:'';position:absolute;left:9px;top:5px;bottom:5px;width:4px;border-radius:2px;background:var(--acc2)}
-.secs{position:absolute;left:0;right:0;top:0;height:18px}
-.sec{position:absolute;top:1px;height:16px;left:calc((var(--s) - var(--vo)) * var(--ppb));width:calc((var(--e) - var(--s)) * var(--ppb));background:color-mix(in srgb,var(--c) 30%,var(--s1));border:1px solid color-mix(in srgb,var(--c) 75%,transparent);border-radius:5px;font-size:10.5px;font-weight:700;line-height:14px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);touch-action:none}
+.secs{position:absolute;left:0;right:0;top:0;height:16px}
+.sec{position:absolute;top:1px;height:15px;left:calc((var(--s) - var(--vo)) * var(--ppb));width:calc((var(--e) - var(--s)) * var(--ppb));background:color-mix(in srgb,var(--c) 30%,var(--s1));border:1px solid color-mix(in srgb,var(--c) 75%,transparent);border-radius:5px;font-size:10.5px;font-weight:700;line-height:14px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);touch-action:none}
 .sec.held,.clip.held{animation:held 1s ease-in-out infinite}
 @keyframes held{50%{box-shadow:0 0 0 3px var(--acc2),0 0 22px var(--acc2)}}
 #phh{position:absolute;bottom:0;left:0;width:14px;height:14px;margin-left:-7px;background:#DADDE8;clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%);border-radius:3px;pointer-events:none;z-index:2}
@@ -198,18 +212,21 @@ body.marking .lane,body.marking .ruler{cursor:crosshair}
   <div class="mline" id="mline"></div>
 </header>
 <div class="main" id="main">
-  <nav class="rail L" id="dtabs" aria-label="Pages" role="tablist"></nav>
+  <div class="ldr" id="ldr"><nav class="rail L" id="dtabs" aria-label="Pages" role="tablist"></nav>
   <section class="panel" id="drawer" aria-label="Page panel">
     <div class="phd"><b id="dTitle">Instrument</b><span class="sp"></span><span id="dTools" style="display:flex;gap:4px"></span><button class="xb" id="dClose" aria-label="Close panel"></button></div>
     <div class="dbody" id="dbody"></div>
     <div class="pgrip" id="grab" title="Drag to resize"></div>
-  </section>
+  </section></div>
   <div class="stage" id="work">
     <div class="fbar" id="fbar" hidden></div>
     <div class="tlw"><div class="tl" id="tl"><div class="grid" id="grid"></div></div><div class="hov" id="hov"><span></span></div></div>
     <canvas class="ovw" id="ovw" aria-label="Song overview: drag to move around"></canvas>
   </div>
   <nav class="rail R" id="rrail" aria-label="Settings and tools"></nav>
+  <button class="etab L" id="tabL" aria-label="Show pages: instrument, MIDI, effects, plugins"></button>
+  <button class="etab R" id="tabR" aria-label="Show settings and tools"></button>
+  <button class="etab B" id="tabB" aria-label="Show mixer"></button>
 </div>
 <div class="fm" id="fm" hidden role="dialog" aria-label="Quick menu"><div class="fmh" id="fmh"><i class="grip"></i><b id="fmt"></b><button class="xb" id="fmx" aria-label="Close menu"></button></div><div class="fmb" id="fmb"></div></div>
 
@@ -367,6 +384,11 @@ body.light .kd::before{background:radial-gradient(circle at 50% 30%,#fff,#d7dbe6
 @keyframes slin{from{transform:translateX(30px);opacity:.4}}
 .ov .shh{margin-bottom:8px}.ov .shh h2{font-size:18px}
 .toast{bottom:30px!important}
+.ov.bottom{align-items:flex-end!important;justify-content:stretch!important}
+.ov.bottom .sh{position:relative!important;top:auto!important;right:auto!important;width:100%!important;max-width:none!important;height:auto!important;max-height:78dvh!important;border-radius:16px 16px 0 0!important;animation:slup .22s ease-out!important;padding:6px 10px 8px!important}
+.ov.bottom .sh::before{content:'';display:block;width:44px;height:4px;border-radius:2px;background:var(--s3);margin:0 auto 4px}
+@keyframes slup{from{transform:translateY(40px);opacity:.4}}
+.ov.bottom .fz{height:92px!important}.ov.bottom .knob{width:34px;height:34px}.ov.bottom .strip{width:74px;gap:4px;padding:6px 4px}.ov.bottom .shh{margin-bottom:4px}.ov.bottom .shh h2{font-size:15px}
 .fz{height:clamp(120px,46vh,240px)!important}
 </style>
 <style>
