@@ -1169,10 +1169,19 @@ const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement
 const standalone=()=>matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
 let lastLand='';
 function inLab(){return /^#\/lab/.test(location.hash)}
-function labOrient(){const lab=inLab();document.body.classList.toggle('labmode',lab);
+let labFull=false;
+async function labOrient(){const lab=inLab();document.body.classList.toggle('labmode',lab);
   const o=screen.orientation;if(o&&o.type&&o.type.startsWith('landscape'))lastLand=o.type;
-  if(o&&o.lock&&isFull()){o.lock(lab?'portrait-primary':(lastLand||'landscape')).catch(()=>{})}
-  else if(lab&&innerWidth>innerHeight)toast('Turn your phone upright — the AI Labs are laid out for portrait')}
+  const want=lab?'portrait-primary':(lastLand||'landscape');
+  // An installed app is held in landscape by its install settings, so the Labs must lock portrait themselves.
+  // Locking works in full screen and in the installed app; try it whatever mode we're in.
+  const lock=async()=>{if(!(o&&o.lock))throw 0;await o.lock(want)};
+  try{await lock()}catch(e){
+    if(lab){try{const el=document.documentElement;
+        if(!isFull()&&el.requestFullscreen){await el.requestFullscreen({navigationUI:'hide'});labFull=true}
+        await lock();renderFullBtn()}catch(e2){if(innerWidth>innerHeight)toast('Turn your phone upright — the AI Labs are laid out for portrait')}}
+    else if(o&&o.unlock){try{o.unlock()}catch(e3){}}}
+  if(!lab&&labFull){labFull=false;if(ui.fullOff)exitFull()}}
 async function goFull(){try{const el=document.documentElement;if(!isFull()){if(el.requestFullscreen)await el.requestFullscreen({navigationUI:'hide'});else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}}catch(e){}
   // pin whichever landscape direction the phone is in now, so Android never flips or re-lays out the app
   try{if(screen.orientation&&screen.orientation.lock){const t=screen.orientation.type||'';if(t.startsWith('landscape'))lastLand=t;await screen.orientation.lock(inLab()?'portrait-primary':(t.startsWith('landscape')?t:(lastLand||'landscape')))}}catch(e){}
