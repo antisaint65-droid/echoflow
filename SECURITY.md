@@ -28,9 +28,20 @@ The user can connect their own GPU server (the Colab notebook in `notebooks/`, r
 - Responses are treated as untrusted: size and length limits, decoded only as audio, non-finite samples zeroed.
 - Limits: a quick Cloudflare tunnel address is public — the passcode is the protection, so share it only with people you trust. Whoever runs the server can see the audio sent to it.
 
+## Phone AI app (optional, on this phone)
+
+Lyric Lab can use a bigger model running in a separate app on the same phone (for example OlliteRT with Gemma 4), outside the browser's per-tab memory limit. It is off until the user picks "Phone AI app" in Lyric Lab's Model menu and connects.
+
+- Only loopback addresses are accepted: `http://127.0.0.1:<port>` or `http://localhost:<port>` (ports 1024–65535). CSP `connect-src` allows only `http://127.0.0.1:*` and `http://localhost:*` for this, and `js/phoneai.js` rejects any other address, so lyrics never leave the phone.
+- Connecting requires the user to approve a prompt naming the address, and is audit-logged. The address, the chosen model and an optional bearer token are stored only on that device (`echoflow.phoneai.v1`).
+- Requests are made from the page (never from AI workers), with no cookies or referrer, and use `targetAddressSpace: 'loopback'` so Chrome shows its Local Network Access prompt. The app must allow EchoFlow's origin (CORS).
+- Only the lyric booth's lines, mood and rhyme scheme are sent. Replies are treated as untrusted text: capped at 8,000 characters, `<think>` blocks removed, cleaned to 1–4 lines of at most 90 characters, and shown as text only.
+- If the app isn't running or doesn't allow EchoFlow, Lyric Lab falls back to the in-browser Qwen2.5 Lite.
+- Limit: any app on the phone could listen on a loopback port. Connect only to an AI app you installed yourself.
+
 ## Controls
 
-**Content Security Policy** (meta tag in `index.html`): `default-src 'none'`; scripts only from this origin (plus `'wasm-unsafe-eval'` for WebAssembly); no inline scripts, no `eval`; `connect-src` only this origin and Hugging Face; `object-src`, `frame-src`, `form-action`, `base-uri` all `none`; `upgrade-insecure-requests`. No third-party scripts or fonts are loaded.
+**Content Security Policy** (meta tag in `index.html`): `default-src 'none'`; scripts only from this origin (plus `'wasm-unsafe-eval'` for WebAssembly); no inline scripts, no `eval`; `connect-src` only this origin, Hugging Face, Cloudflare tunnels (Studio server) and loopback (phone AI app); `object-src`, `frame-src`, `form-action`, `base-uri` all `none`; `upgrade-insecure-requests`. No third-party scripts or fonts are loaded.
 
 **Worker isolation**: every AI worker is started from a tiny `blob:` wrapper that imports the real worker. Tested in Chrome: a worker loaded directly from its URL does **not** inherit a meta CSP, while a blob-wrapped one does. The gateway (`workers/guard.js`) is imported before the inference engine and denies by default. It allows only `GET` requests to `https://huggingface.co/<approved repo>/resolve/<pinned 40-char commit>/<file>` where the file is `.onnx`, `.onnx_data`, `.json`, `.txt`, `.model` or `.jinja`. Pickle/`.bin`/`.pt` files are refused. Requests are sent without credentials or referrer. In **offline mode** every download is refused.
 
