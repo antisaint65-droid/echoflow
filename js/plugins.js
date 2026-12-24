@@ -2,6 +2,8 @@
 // No third-party code, samples or impulse responses. Names are our own; "style" notes describe a sound, not a product.
 // A plugin never touches the network, storage or the page. It only builds audio nodes from numeric parameters.
 
+import {playVoice} from './drums.js';
+
 /* ================= helpers ================= */
 const G=(c,v=1)=>{const g=c.createGain();g.gain.value=v;return g};
 const BQ=(c,type,f,q=.707,gain=0)=>{const b=c.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;b.gain.value=gain;return b};
@@ -696,10 +698,17 @@ def({id:'beatlab',name:'Beat Lab',kind:'inst',type:'drums',cat:'Drums',color:'#F
   P('hTune','Hat tune',-12,12,0,'st',{step:1,g:'Hat & clap'}),P('hDecay','Hat decay',.2,4,1,'x',{log:1,g:'Hat & clap'}),P('hLvl','Hat level',0,1,.6,'%',{g:'Hat & clap'}),P('cTone','Clap tone',0,1,.5,'%',{g:'Hat & clap'}),P('cDecay','Clap decay',.2,3,1,'x',{log:1,g:'Hat & clap'}),P('cLvl','Clap level',0,1,.7,'%',{g:'Hat & clap'})],
  presets:{'Boom bap':{kit:0},'808':{kit:1,kDecay:1.4},'909 house':{kit:2,drive:.2},'Acoustic kit':{kit:3,tone:.7},'Lo-Fi dusty':{kit:4,tone:.35,drive:.3},'Trap':{kit:5,kDecay:1.6,hDecay:.8}},
  create(c,out,p0){
-  let p=p0;const noise=noiseBuf(c),bus=G(c),sh=shaper(c,'tape',1),lp=BQ(c,'lowpass',18000,.5),og=G(c);bus.connect(sh);sh.connect(lp);lp.connect(og);og.connect(out);
-  const apply=p=>{sh.curve=curve('tape',1+p.drive*4+(p.kit===4?1:0));sm(c,lp.frequency,(p.kit===4?4000:7000)*2.6**p.tone);sm(c,og.gain,dB(-1.5-p.drive*4))};apply(p);
+  let cur=p0;const noise=noiseBuf(c),mainBus=G(c),sh=shaper(c,'tape',1),lp=BQ(c,'lowpass',18000,.5),og=G(c);mainBus.connect(sh);sh.connect(lp);lp.connect(og);og.connect(out);
+  const apply=p=>{sh.curve=curve('tape',1+p.drive*4+(p.kit===4?1:0));sm(c,lp.frequency,(p.kit===4?4000:7000)*2.6**p.tone);sm(c,og.gain,dB(-1.5-p.drive*4))};apply(cur);
   const H808=[205.3,304.4,369.6,522.7,540,800];
-  function hit(row,time,vel){
+  // Per-piece tuning, length and level (from the drum kit) sit on top of the kit's own knobs.
+  const TWEAK=[['kTune','kDecay'],['sTune','sDecay'],['hTune','hDecay'],[null,'cDecay']];
+  function hit(row,time,vel,o){
+   if(!o)return strike(row,time,vel,cur,mainBus);
+   const p={...cur},[tk,dk]=TWEAK[row]||TWEAK[3],lv=G(c,o.level??1);if(tk)p[tk]+=o.tune||0;else p.cTone=clamp(p.cTone+(o.tune||0)/24,0,1.5);p[dk]*=o.decay||1;lv.connect(mainBus);
+   return strike(row,time,vel,p,lv);
+  }
+  function strike(row,time,vel,p,bus){
    const K=p.kit,v=clamp(vel,.05,1),srcs=[],env=(g,a,len)=>{g.gain.setValueAtTime(a,time);g.gain.exponentialRampToValueAtTime(.0005,time+len)},nz=(len,off=0)=>{const s=c.createBufferSource();s.buffer=noise;s.start(time,Math.random()*1.5,len+.05);srcs.push(s);return s};
    let end=time+.5;
    if(row===0){const tf=2**(p.kTune/12),f=KD.kick[K]*tf,o=c.createOscillator(),a=G(c,0),dec=KD.kdec[K]*p.kDecay;o.frequency.setValueAtTime(f*(2.2+p.kPunch*3.5),time);o.frequency.exponentialRampToValueAtTime(f,time+KD.ksweep[K]);
@@ -716,7 +725,7 @@ def({id:'beatlab',name:'Beat Lab',kind:'inst',type:'drums',cat:'Drums',color:'#F
     for(let j=0;j<3;j++){g.gain.setValueAtTime(v*p.cLvl*.85,time+j*.011);g.gain.exponentialRampToValueAtTime(.05,time+j*.011+.009)}g.gain.setValueAtTime(v*p.cLvl*.65,time+.034);g.gain.exponentialRampToValueAtTime(.0005,time+.034+dec);end=time+.05+dec}
    return{end:end+.05,release(){},stop(){srcs.forEach(s=>{try{s.stop()}catch(e){}})}};
   }
-  return{output:og,set(k,v,pp){p=pp;apply(p)},stop(){},hit,note(m,time,dur,vel){return hit(clamp(Math.round(m),0,3),time,vel)}};
+  return{output:og,set(k,v,pp){cur=pp;apply(cur)},stop(){},hit,voice:(id,time,vel,o)=>playVoice(c,mainBus,noise,id,time,vel,o),note(m,time,dur,vel){return hit(clamp(Math.round(m),0,3),time,vel)}};
  }});
 
 /* ================= instance factories ================= */

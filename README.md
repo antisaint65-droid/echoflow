@@ -83,6 +83,8 @@ Browser storage keys: `echoflow.v1` (current song), `echoflow.projects.v2` (proj
 All plugins are original Web Audio code (no third-party code, samples or impulse responses). Names are our own; each one lists the classic sound it's styled after.
 
 - **Instruments:** Concert Grand (modeled piano), Tines EP (FM electric piano), Nova Wavetable, Sub Station (808 / reese / acid / analog bass), Atmos Pads (strings, choir, drones), String Theory (physical-model guitar, harp, koto), Drawbar Organ (with rotary speaker), Beat Lab (808, 909, boom bap, acoustic, lo-fi, trap).
+- **Drum kit:** every drum track has a playable kit of drums and cymbals. *Record loop* counts in and repeats a 1, 2 or 4 bar beat while you tap more pieces into it; *Layer* takes back the last pass, *Erase* wipes one drum. *Edit kit* adds, swaps, moves, tunes and removes pieces (up to 16, 26 sounds in `js/drums.js`).
+- **Keyboard:** plays several keys at once, and each finger can slide from key to key.
 - **Effects:** Prism EQ, Iron FET, Velvet Opto, Glue Bus, Ceiling, Pocket Multi, Heat, Tape Echo, Halo Verb (incl. Bloom and Shimmer), Soft Chorus, Orbit Phaser, Flux Filter, Mountain Fuzz, Green Drive, Amp Room, Dust Box, Auto Swell, Pulse Trem, Wide Doubler, Vox Shift.
 - **Sound Finder:** pick what you're working on and how it should feel; it ranks ready-made packages and single plugins.
 - **Packages:** 34 editable plugin chains (some include an instrument). Apply one, tweak any knob, then save it as your own package. Packages also work on the master bus.
